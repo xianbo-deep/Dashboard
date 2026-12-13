@@ -5,6 +5,13 @@ const apiClient = axios.create({
   timeout: 10000
 });
 
+export function createDashboardSocket(token) {
+  const url = new URL('/admin/ws', apiClient.defaults.baseURL);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  url.searchParams.set('token', token);
+  return new WebSocket(url.toString());
+}
+
 // Request interceptor to add token
 apiClient.interceptors.request.use(config => {
   const token = localStorage.getItem('token');
