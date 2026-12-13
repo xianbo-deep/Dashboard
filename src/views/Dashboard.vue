@@ -1,6 +1,6 @@
 <script setup>
-import { ref, onMounted, reactive } from 'vue';
-import { getTrendData, getLogs, getDashboardSummary, getDashboardInsights } from '@/api/monitor';
+import { ref, onMounted, onUnmounted, reactive } from 'vue';
+import { getTrendData, getLogs, getDashboardSummary, getDashboardInsights, createDashboardSocket } from '@/api/monitor';
 import VChart from 'vue-echarts';
 import { use } from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
@@ -40,6 +40,70 @@ const stats = reactive({
   online: { value: '0' },
   totalLogs: { value: '0' }
 });
+
+let dashboardSocket = null;
+let reconnectTimer = null;
+let reconnectAttempts = 0;
+let unmounted = false;
+let statsVersion = 0;
+
+const applySummary = (summary) => {
+  stats.pv.value = summary.pv;
+  stats.pv.diff = Math.abs(summary.pv_percent);
+  stats.pv.isUp = summary.pv_percent >= 0;
+  stats.uv.value = summary.uv;
+  stats.uv.diff = Math.abs(summary.uv_percent);
+  stats.uv.isUp = summary.uv_percent >= 0;
+  stats.online.value = summary.online_count;
+  stats.totalLogs.value = summary.total_log_count;
+};
+
+const refreshSummary = async () => {
+  const version = statsVersion;
+  const summary = await getDashboardSummary();
+  if (!unmounted && version === statsVersion) applySummary(summary);
+};
+
+const connectDashboardSocket = () => {
+  const token = localStorage.getItem('token');
+  if (unmounted || !token) return;
+
+  const socket = createDashboardSocket(token);
+  dashboardSocket = socket;
+
+  socket.onopen = () => {
+    if (dashboardSocket !== socket || unmounted) return;
+    reconnectAttempts = 0;
+    refreshSummary().catch(error => console.error('Failed to refresh dashboard summary', error));
+  };
+
+  socket.onmessage = ({ data }) => {
+    if (dashboardSocket !== socket || unmounted) return;
+    try {
+      const event = JSON.parse(data);
+      if (event.type !== 'dashboard_stats') return;
+      if (![event.pv, event.uv, event.online_count].every(Number.isFinite)) return;
+      statsVersion += 1;
+      stats.pv.value = event.pv;
+      stats.uv.value = event.uv;
+      stats.online.value = event.online_count;
+    } catch (error) {
+      console.error('Invalid dashboard WebSocket message', error);
+    }
+  };
+
+  socket.onerror = () => socket.close();
+  socket.onclose = () => {
+    if (dashboardSocket !== socket || unmounted) return;
+    dashboardSocket = null;
+    const delay = Math.min(1000 * 2 ** reconnectAttempts, 15000);
+    reconnectAttempts += 1;
+    reconnectTimer = window.setTimeout(() => {
+      reconnectTimer = null;
+      connectDashboardSocket();
+    }, delay);
+  };
+};
 
 // Geo Data
 const geoData = ref([]);
@@ -174,23 +238,16 @@ const initChart = (data) => {
 onMounted(async () => {
   try {
     loading.value = true;
-    
+    try {
+      await refreshSummary();
+    } catch (error) {
+      console.error('Failed to fetch dashboard summary', error);
+    }
+    connectDashboardSocket();
+
     // Fetch Trend Data
     const trendData = await getTrendData();
     initChart(trendData);
-
-    // Fetch Summary
-    const summary = await getDashboardSummary();
-    stats.pv.value = summary.pv;
-    stats.pv.diff = Math.abs(summary.pv_percent);
-    stats.pv.isUp = summary.pv_percent >= 0;
-
-    stats.uv.value = summary.uv;
-    stats.uv.diff = Math.abs(summary.uv_percent);
-    stats.uv.isUp = summary.uv_percent >= 0;
-
-    stats.online.value = summary.online_count;
-    stats.totalLogs.value = summary.total_log_count; // Set as number
 
     // Fetch Insights
     const insights = await getDashboardInsights();
@@ -218,6 +275,16 @@ onMounted(async () => {
     console.error('Failed to fetch dashboard data', error);
   } finally {
     loading.value = false;
+  }
+});
+
+onUnmounted(() => {
+  unmounted = true;
+  if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+  if (dashboardSocket) {
+    dashboardSocket.onclose = null;
+    dashboardSocket.close();
+    dashboardSocket = null;
   }
 });
 </script>
