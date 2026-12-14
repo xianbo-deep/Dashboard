@@ -31,13 +31,13 @@ function back() {
         <ArrowLeft />
         返回
       </button>
-      <a class="link truncate" :href="link(path)" target="_blank" rel="noopener">
-        {{ path }}
+      <a class="link grow" :href="link(path)" :title="path" target="_blank" rel="noopener">
+        <span class="truncate">{{ path }}</span>
         <ArrowUpRight />
       </a>
     </div>
     <State :source="stats">
-      <div class="duo">
+      <div class="duo totals">
         <Metric label="累计浏览量" :value="stats.data?.pv" :icon="Eye" />
         <Metric label="累计访客数" :icon="UsersRound" :value="stats.data?.uv" tone="var(--teal)" />
       </div>
@@ -47,7 +47,9 @@ function back() {
         <h2>访问趋势</h2>
         <small>近 24 小时 · 每小时</small>
       </div>
-      <State :source="history" :empty="!history.data?.length"><Trend hour :data="history.data" /></State>
+      <State :source="history" :empty="!history.data?.length"
+        ><Trend hour :data="history.data"
+      /></State>
     </section>
     <div class="duo">
       <section class="card" v-for="[name, field, source] in panels" :key="field">
@@ -62,3 +64,9 @@ function back() {
     </div>
   </div>
 </template>
+
+<style scoped>
+.totals {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+</style>

@@ -13,39 +13,46 @@ function jump(e) {
 }
 </script>
 <template>
-  <div class="row wrap end pager">
-    <span class="grow">共 {{ num(data.total) }} 条</span>
-    <select
-      aria-label="每页条数"
-      :value="data.page_size"
-      @change="emit('change', 1, Number($event.target.value))"
-    >
-      <option v-for="size in [10, 20, 50, 100]" :key="size" :value="size">{{ size }} 条 / 页</option>
-    </select>
-    <button
-      class="icon"
-      :disabled="data.page <= 1"
-      @click="emit('change', data.page - 1, data.page_size)"
-      title="上一页"
-    >
-      <ChevronLeft />
-    </button>
-    <input
-      aria-label="页码"
-      :value="data.page"
-      @change="jump"
-      @keydown.enter="$event.target.blur()"
-      inputmode="numeric"
-    />
-    / {{ pages }}
-    <button
-      class="icon"
-      :disabled="data.page >= pages"
-      @click="emit('change', data.page + 1, data.page_size)"
-      title="下一页"
-    >
-      <ChevronRight />
-    </button>
+  <div class="row wrap pager">
+    <div class="row summary">
+      <span>共 {{ num(data.total) }} 条</span>
+      <select
+        aria-label="每页条数"
+        :value="data.page_size"
+        @change="emit('change', 1, Number($event.target.value))"
+      >
+        <option v-for="size in [10, 20, 50, 100]" :key="size" :value="size">
+          {{ size }} 条 / 页
+        </option>
+      </select>
+    </div>
+    <div class="row navigation">
+      <button
+        class="icon"
+        :disabled="data.page <= 1"
+        @click="emit('change', data.page - 1, data.page_size)"
+        title="上一页"
+      >
+        <ChevronLeft />
+      </button>
+      <input
+        aria-label="页码"
+        :value="data.page"
+        :style="{ width: Math.max(40, String(pages).length * 8 + 14) + 'px' }"
+        @change="jump"
+        @keydown.enter="$event.target.blur()"
+        inputmode="numeric"
+      />
+      <span>/ {{ num(pages) }}</span>
+      <button
+        class="icon"
+        :disabled="data.page >= pages"
+        @click="emit('change', data.page + 1, data.page_size)"
+        title="下一页"
+      >
+        <ChevronRight />
+      </button>
+    </div>
   </div>
 </template>
 <style scoped>
@@ -53,12 +60,21 @@ function jump(e) {
   margin-top: 16px;
   color: var(--muted);
   font-size: 12px;
+  gap: 10px 16px;
+  white-space: nowrap;
+}
+.summary {
+  flex: 1 0 auto;
+  justify-content: space-between;
+}
+.navigation {
+  flex: none;
+  margin-left: auto;
   gap: 6px;
 }
 .pager input {
   padding: 0;
   text-align: center;
-  width: 40px;
   color: var(--accent);
 }
 .pager select,
@@ -68,5 +84,23 @@ function jump(e) {
 }
 .pager select {
   padding: 0 5px;
+}
+@media (max-width: 520px) {
+  .summary {
+    flex-basis: 100%;
+  }
+  .navigation {
+    width: 100%;
+    justify-content: center;
+  }
+  .navigation button:first-child {
+    margin-right: auto;
+  }
+  .navigation button:last-child {
+    margin-left: auto;
+  }
+  .navigation button:not(:disabled) {
+    background: var(--wash);
+  }
 }
 </style>

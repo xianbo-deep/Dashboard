@@ -51,7 +51,9 @@ const markers = computed(() =>
     }}</span>
     <div class="track grow"><i :style="{ width: item.share * 100 + '%' }" /></div>
     <span class="count">{{ num(item.count) }}</span>
-    <span class="percent">{{ pct(item.share) }}</span>
+    <span class="percent">{{
+      item.share > 0 && item.share < 0.001 ? '<0.1%' : pct(item.share)
+    }}</span>
   </div>
 </template>
 <style scoped>
@@ -126,8 +128,17 @@ const markers = computed(() =>
 }
 .percent {
   color: var(--muted);
-  width: 48px;
+  width: 52px;
   text-align: right;
   font-size: 12px;
+}
+@media (max-width: 400px) {
+  .region {
+    gap: 7px;
+    font-size: 12px;
+  }
+  .country {
+    width: 24%;
+  }
 }
 </style>

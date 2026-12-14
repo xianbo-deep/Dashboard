@@ -30,7 +30,7 @@ defineProps({
     <strong
       :title="String(value ?? '')"
       class="truncate"
-      :class="{ long: String(value).length > 6 }"
+      :class="{ numeric: typeof value === 'number' }"
     >
       {{ typeof value === 'string' ? value : num(value) }}
     </strong>
@@ -67,19 +67,23 @@ defineProps({
 }
 strong {
   display: block;
-  font-size: clamp(27px, 2.3vw, 41px);
+  --size: 32px;
+  font-size: var(--size);
   font-weight: 650;
   line-height: 1.15;
-  letter-spacing: -0.045em;
+  letter-spacing: 0;
   margin-top: 10px;
 }
 .illustrated strong {
-  --size: min(16cqi, clamp(30px, 2.45vw, 45px));
+  --size: min(16cqi, 35px);
   font-size: var(--size);
   line-height: calc(var(--size) * 1.15);
 }
-.illustrated .long {
-  font-size: min(91cqi / var(--digits), var(--size));
+strong.numeric {
+  font-size: min(132cqi / var(--digits), var(--size));
+}
+.illustrated strong.numeric {
+  font-size: min(90cqi / var(--digits), var(--size));
 }
 .note {
   display: flex;
@@ -89,6 +93,8 @@ strong {
   color: var(--muted);
   margin-top: 12px;
   min-height: 22px;
+  flex-wrap: wrap;
+  row-gap: 4px;
 }
 .pill {
   padding: 2px 6px 2px 4px;
@@ -107,7 +113,7 @@ img {
   right: 4%;
   top: 48%;
   transform: translateY(-50%);
-  width: min(40cqi, 112px);
+  width: min(38cqi, 102px);
   filter: drop-shadow(0 10px 7px color-mix(in srgb, var(--tone, var(--brand)) 16%, transparent));
   pointer-events: none;
 }
@@ -136,15 +142,16 @@ img {
 }
 @container (max-width: 160px) {
   .illustrated img {
-    width: 36cqi;
-    top: 26%;
+    width: min(36cqi, 46px);
+    top: 21px;
+    right: 6px;
   }
   .illustrated strong {
     --size: 23px;
     margin-top: 11px;
   }
-  .illustrated .long {
-    font-size: min(139cqi / var(--digits), 23px);
+  .illustrated strong.numeric {
+    font-size: min(132cqi / var(--digits), var(--size));
   }
 }
 @container (max-width: 128px) {
@@ -155,8 +162,11 @@ img {
   .metric-title {
     font-size: 12px;
   }
-  .illustrated .long {
-    font-size: min(139cqi / var(--digits), 21px);
+  .note {
+    gap: 4px;
+  }
+  .pill {
+    padding-inline: 3px;
   }
 }
 @media (max-width: 760px) {
@@ -167,7 +177,7 @@ img {
     margin-top: 6px;
   }
   strong {
-    font-size: 23px;
+    --size: 23px;
   }
 }
 @media (max-width: 500px) {
@@ -185,7 +195,7 @@ img {
     padding-inline: 10px;
   }
   .metric:not(.illustrated) strong {
-    font-size: min(23px, 26cqi);
+    --size: min(23px, 26cqi);
   }
 }
 </style>

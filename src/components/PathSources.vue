@@ -19,22 +19,27 @@ const info = resource(
         :key="field"
       >
         <b>{{ name }} · 相似路径前 3</b>
-        <div v-for="(it, i) in info.data[field]" :key="i" class="row spread">
+        <div v-for="(it, i) in info.data?.[field]" :key="i" class="row spread">
           <span>{{ it[label] || '未知' }}</span>
-          {{ it.percent }}%
+          <span class="ratio">{{ it.percent }}%</span>
         </div>
-        <small v-if="!info.data[field]?.length">暂无数据</small>
+        <small v-if="!info.data?.[field]?.length">暂无数据</small>
       </div>
     </div>
   </State>
 </template>
 <style scoped>
 .duo {
-  padding: 8px;
+  padding: 14px;
+  white-space: normal;
+  overflow-wrap: anywhere;
   background: var(--wash);
   border-radius: 10px;
 }
 .row {
   margin-top: 6px;
+}
+.ratio {
+  flex: none;
 }
 </style>

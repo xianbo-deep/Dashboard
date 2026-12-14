@@ -78,9 +78,9 @@ const summaries = computed(() => {
 }
 .samples strong {
   display: block;
-  font-size: clamp(23px, 2.1vw, 34px);
+  font-size: 28px;
   margin: 3px 0;
-  letter-spacing: -0.04em;
+  letter-spacing: 0;
 }
 .samples span {
   font-weight: 450;
@@ -111,6 +111,9 @@ const summaries = computed(() => {
   }
 }
 @media (max-width: 360px) {
+  .samples strong {
+    font-size: 16px;
+  }
   .samples .dot {
     display: none;
   }

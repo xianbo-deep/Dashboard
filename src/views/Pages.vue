@@ -114,7 +114,12 @@ function download() {
     <State :source="summary">
       <div class="metrics">
         <Metric label="浏览量" :icon="Eye" :value="summary.data?.totalPV" />
-        <Metric label="访客数" :icon="UsersRound" tone="var(--teal)" :value="summary.data?.totalUV" />
+        <Metric
+          label="访客数"
+          :icon="UsersRound"
+          tone="var(--teal)"
+          :value="summary.data?.totalUV"
+        />
         <Metric
           label="平均耗时"
           :icon="Timer"
@@ -157,7 +162,7 @@ function download() {
     <section class="card">
       <div class="bar">
         <h2>页面明细</h2>
-        <div class="row wrap">
+        <div class="row tools">
           <input
             type="search"
             placeholder="搜索路径…"
@@ -253,9 +258,31 @@ function download() {
   </div>
 </template>
 <style scoped>
-.hot :deep(strong) {
-  font-size: clamp(14px, 1.3vw, 20px);
-  line-height: 1.8;
+.metrics .hot :deep(strong) {
+  font-size: 16px;
+  line-height: 1.45;
+  letter-spacing: 0;
+}
+.tools {
+  min-width: 0;
+}
+.tools input {
+  flex: 1;
+  width: 195px;
+}
+.paths th button {
+  font: inherit;
+}
+@media (max-width: 520px) {
+  .tools {
+    width: 100%;
+  }
+  .tools .btn {
+    padding-inline: 10px;
+  }
+  .metrics .hot :deep(strong) {
+    font-size: 14px;
+  }
 }
 td .row {
   gap: 5px;
@@ -310,11 +337,15 @@ td svg {
     padding: 0;
   }
   .paths .item td:first-child {
-    grid-column: span 2;
+    grid-column: 1 / -1;
+    grid-row: 1;
+    padding-right: 90px;
   }
   .paths .item td:last-child {
-    grid-column: 3;
+    grid-column: 1 / -1;
     grid-row: 1;
+    justify-self: end;
+    width: auto;
   }
   .paths .item td:last-child .row {
     justify-content: end;
@@ -323,6 +354,7 @@ td svg {
     max-width: none;
   }
   .paths td[data-label] {
+    grid-row: 2;
     font-size: 12px;
     text-align: center;
   }

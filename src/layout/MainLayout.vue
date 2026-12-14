@@ -435,9 +435,11 @@ nav a.active {
     padding: 0;
     justify-content: center;
   }
+  .sidebar nav {
+    margin-inline: -9px;
+  }
   .sidebar nav a {
     height: 53px;
-    margin-inline: -9px;
     flex-direction: column;
     gap: 4px;
     font-size: 11px;

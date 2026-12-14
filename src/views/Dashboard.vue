@@ -254,7 +254,7 @@ function diff(key) {
 }
 .traffic :deep(.echarts) {
   min-height: 210px;
-  flex: 1;
+  flex: 1 0 auto;
 }
 .geography .bar {
   margin-bottom: 10px;

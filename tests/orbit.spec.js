@@ -253,3 +253,75 @@ test('窄屏视图、地图日期和互动全量参数', async ({ page }) => {
   expect(requests.some((r) => r.key === 'discussionmap/metric' && r.params.days === '0')).toBe(true)
   expect(errors).toEqual([])
 })
+
+test('地区排行只有一项时，地图在平板和桌面仍有完整的绘图区', async ({ page }) => {
+  await fixture(page)
+  await page.goto('/#/map/china')
+  await expect(page.getByText('江苏', { exact: true })).toBeVisible()
+  for (const width of [1366, 900, 768, 320]) {
+    await page.setViewportSize({ width, height: 850 })
+    const canvas = page.locator('.map canvas').first()
+    await expect
+      .poll(() =>
+        canvas.evaluate(
+          (el) =>
+            el.clientHeight >= 260 && Math.abs(el.clientWidth - el.closest('.map').clientWidth) < 2,
+        ),
+      )
+      .toBe(true)
+  }
+})
+
+test('窄屏容纳长路径、大数字与翻页操作', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 760 })
+  const path = '/posts/' + 'weekly-report-'.repeat(12)
+  const data = {
+    list: [{ path, pv: 127800, uv: 1800, avgLatency: 134 }],
+    total: 22849579,
+    page_size: 10,
+  }
+  const { errors } = await fixture(page, {
+    'analysis/path': (route, params) =>
+      route.fulfill({ json: { code: 0, data: { ...data, page: +params.page } } }),
+    'analysis/metrics': (route) =>
+      route.fulfill({
+        json: {
+          code: 0,
+          data: {
+            totalPV: 12800000,
+            totalUV: 618987,
+            avgLatency: 1024,
+            hotPage: path,
+          },
+        },
+      }),
+  })
+  await page.goto('/#/pages')
+  await expect(page.getByText('12,800,000')).toBeVisible()
+  await expect(page.getByText('共 22,849,579 条')).toBeVisible()
+  const clipped = await page
+    .locator('.metric strong, .pager span, .pager, .navigation')
+    .evaluateAll((els) =>
+      els.some((el) => !el.closest('.hot') && el.scrollWidth > el.clientWidth + 1),
+    )
+  expect(clipped).toBe(false)
+  await page.getByTitle('下一页').click()
+  await expect(page.getByLabel('页码')).toHaveValue('2')
+  await page.getByText('详情', { exact: true }).click()
+  const external = page.locator('a.link[target="_blank"]').filter({ hasText: path })
+  await expect(external.locator('svg')).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  expect(errors).toEqual([])
+})
+
+test('社区头像地址缺失或无法加载时显示姓名首字', async ({ page }) => {
+  const people = [
+    { name: '李明', avatar: null, totalFeeds: 8 },
+    { name: 'Sam', avatar: 'https://example.invalid/avatar', totalFeeds: 2 },
+  ]
+  await fixture(page, {
+    'discussionmap/activeuser': (route) => route.fulfill({ json: { code: 0, data: people } }),
+  })
+  await page.goto('/#/comments')
+  await expect(page.locator('.people .avatar')).toHaveText(['李', 'S'])
+})

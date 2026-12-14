@@ -94,10 +94,10 @@ const option = computed(() => ({
       scaleLimit: { min: 0.85, max: 8 },
       selectedMode: false,
       layoutCenter: ['50%', '45%'],
-      layoutSize: china ? '97%' : '149%',
+      layoutSize: china ? '100%' : '130%',
       aspectScale: 0.78,
       itemStyle: {
-        areaColor: ui.dark ? '#273655' : '#edf2fb',
+        areaColor: ui.dark ? '#273655' : '#e5ebf5',
         borderColor: ui.dark ? '#151e32' : '#fff',
         borderWidth: 0.8,
       },
@@ -149,7 +149,7 @@ const option = computed(() => ({
           </State>
         </State>
       </section>
-      <section class="card">
+      <section class="card standings">
         <div class="bar">
           <h2>地区排行</h2>
           <small v-if="stats.data?.length">共 {{ stats.data.length }} 个地区 · 按访问次数</small>
@@ -167,23 +167,29 @@ const option = computed(() => ({
 .range {
   gap: 14px;
 }
-.globe {
-  display: flex;
-  flex-direction: column;
+.standings {
+  align-self: start;
 }
-.globe > .state {
-  flex: 1;
+.globe .bar {
+  flex-wrap: nowrap;
+  margin-bottom: 12px;
+}
+.globe .bar .row {
+  gap: 4px 10px;
 }
 .map {
-  flex: 1;
-  height: clamp(370px, 39vw, 690px);
+  display: block;
   width: 100%;
+  height: auto;
+  aspect-ratio: 1.12;
+  min-height: 285px;
 }
 .map.world {
-  height: auto;
-  margin-block: auto;
-  aspect-ratio: 1.55;
-  flex: none;
+  aspect-ratio: 1.35;
+  min-height: 0;
+}
+.globe > .state {
+  min-height: 270px;
 }
 .regions {
   --rows: 12;
@@ -204,10 +210,6 @@ const option = computed(() => ({
   }
 }
 @media (max-width: 760px) {
-  .map {
-    flex: none;
-    height: 300px;
-  }
   form {
     gap: 6px;
     width: 100%;

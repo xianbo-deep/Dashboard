@@ -7,6 +7,7 @@ import { num, link, shortDay, time } from '@/utils'
 import State from '@/components/State.vue'
 import Metric from '@/components/Metric.vue'
 import Trend from '@/components/Trend.vue'
+import UserAvatar from '@/components/UserAvatar.vue'
 import Range from '@/components/Range.vue'
 const days = ref(0),
   period = ref(7),
@@ -49,7 +50,12 @@ const chart = computed(() => series.filter(([key]) => type.value === 'all' || ke
           :icon="MessagesSquare"
           tone="var(--green)"
         />
-        <Metric label="回应数" :value="stats.data?.total_reactions" :icon="Heart" tone="var(--red)" />
+        <Metric
+          label="回应数"
+          :value="stats.data?.total_reactions"
+          :icon="Heart"
+          tone="var(--red)"
+        />
       </div>
     </State>
     <div class="split">
@@ -57,7 +63,7 @@ const chart = computed(() => series.filter(([key]) => type.value === 'all' || ke
         <section class="card">
           <div class="bar">
             <h2>互动趋势</h2>
-            <div class="row wrap">
+            <div class="row filters">
               <select v-model="type" aria-label="互动类型">
                 <option value="all">全部类型</option>
                 <option v-for="[key, label] in series" :key="key" :value="key">
@@ -83,10 +89,16 @@ const chart = computed(() => series.filter(([key]) => type.value === 'all' || ke
           </div>
           <State :source="feed" :empty="!feed.data?.length">
             <article v-for="(item, i) in feed.data" :key="i" class="row">
-              <img :src="link(item.avatar)" class="avatar" loading="lazy" alt="" />
+              <UserAvatar :url="item.avatar" :name="item.name" />
               <div class="grow">
                 <div class="row wrap">
-                  <a :href="link(item.url)" target="_blank" rel="noopener">
+                  <a
+                    class="author truncate"
+                    :title="item.name"
+                    :href="link(item.url)"
+                    target="_blank"
+                    rel="noopener"
+                  >
                     <b>{{ item.name }}</b>
                   </a>
                   <small>{{ events[item.event_type] || item.event_type }}</small>
@@ -97,10 +109,18 @@ const chart = computed(() => series.filter(([key]) => type.value === 'all' || ke
                 </blockquote>
                 <p>
                   {{
-                    item.event_type === 'reaction' ? emoji[item.content] || item.content : item.content
+                    item.event_type === 'reaction'
+                      ? emoji[item.content] || item.content
+                      : item.content
                   }}
                 </p>
-                <a class="link truncate" :href="link(item.path)" target="_blank" rel="noopener">
+                <a
+                  class="link truncate"
+                  :title="item.path"
+                  :href="link(item.path)"
+                  target="_blank"
+                  rel="noopener"
+                >
                   {{ item.path }}
                 </a>
               </div>
@@ -122,8 +142,8 @@ const chart = computed(() => series.filter(([key]) => type.value === 'all' || ke
             target="_blank"
             rel="noopener"
           >
-            <img :src="link(person.avatar)" alt="" class="avatar" />
-            <span class="grow truncate">{{ person.name }}</span>
+            <UserAvatar :url="person.avatar" :name="person.name" />
+            <span class="grow truncate" :title="person.name">{{ person.name }}</span>
             <b>{{ num(person.totalFeeds) }}</b>
           </a>
         </State>
@@ -168,5 +188,31 @@ blockquote {
   overflow-wrap: anywhere;
   font-size: 13px;
   color: var(--muted);
+}
+.filters {
+  min-width: 0;
+}
+.filters select {
+  flex: 1 1 auto;
+  height: 32px;
+}
+.filters :deep(.segments) {
+  flex-shrink: 0;
+}
+.author {
+  max-width: 100%;
+}
+@media (max-width: 480px) {
+  .filters {
+    width: 100%;
+    gap: 6px;
+  }
+  .filters select {
+    padding: 0 6px;
+    font-size: 12px;
+  }
+  .filters :deep(.segments button) {
+    padding-inline: 7px;
+  }
 }
 </style>
