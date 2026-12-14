@@ -1,15 +1,14 @@
 import { createApp } from 'vue'
-import { createPinia } from 'pinia'
-import ArcoVue from '@arco-design/web-vue';
-import '@arco-design/web-vue/dist/arco.css';
-
 import App from './App.vue'
 import router from './router'
+import './style.css'
 
-const app = createApp(App)
+// A persistent login may be cleared from another tab.
+window.addEventListener('storage', (event) => {
+  if (event.key !== 'token' || event.storageArea !== localStorage || sessionStorage.getItem('token'))
+    return
+  if (!event.newValue) router.replace('/login')
+  else location.reload()
+})
 
-app.use(createPinia())
-app.use(router)
-app.use(ArcoVue)
-
-app.mount('#app')
+createApp(App).use(router).mount('#app')

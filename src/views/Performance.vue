@@ -1,248 +1,80 @@
-
 <script setup>
-import { ref, onMounted, computed } from 'vue';
-import { getPerformanceTrend, getSlowestPages } from '@/api/monitor';
-import VChart from 'vue-echarts';
-import { use } from 'echarts/core';
-import { CanvasRenderer } from 'echarts/renderers';
-import { LineChart, BarChart } from 'echarts/charts';
-import {
-  GridComponent,
-  TooltipComponent,
-  LegendComponent,
-  TitleComponent,
-  DataZoomComponent,
-} from 'echarts/components';
-import * as echarts from 'echarts/core';
-import { IconArrowUp, IconArrowDown, IconThunderbolt, IconDashboard, IconBug } from '@arco-design/web-vue/es/icon';
-
-use([
-  CanvasRenderer,
-  LineChart,
-  BarChart,
-  GridComponent,
-  TooltipComponent,
-  LegendComponent,
-  TitleComponent,
-  DataZoomComponent,
-]);
-
-const loading = ref(true);
-const trendOption = ref({});
-const slowestOption = ref({});
-
-const initTrendChart = (data) => {
-  const times = data.map(item => item.time);
-  const latencies = data.map(item => item.latency);
-
-  trendOption.value = {
-    backgroundColor: 'transparent',
-    title: {
-      text: '全站平均延迟趋势 (24h)',
-      left: 'center',
-      textStyle: { color: '#F3F4F6', fontSize: 16, fontWeight: 600 }
-    },
-    grid: { left: '3%', right: '4%', top: '60', bottom: '3%', containLabel: true },
-    tooltip: {
-      trigger: 'axis',
-      backgroundColor: 'rgba(17, 24, 39, 0.9)',
-      borderColor: '#374151',
-      textStyle: { color: '#F9FAFB' },
-      formatter: (params) => {
-        const item = params[0];
-        return `<div style="font-weight:bold; margin-bottom:4px;">${item.name}</div>
-                <div style="display:flex; align-items:center;">
-                  <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background-color:${item.color}; margin-right:8px;"></span>
-                  <span>延迟: </span>
-                  <span style="font-weight:bold; margin-left:4px;">${item.value} ms</span>
-                </div>`;
-      }
-    },
-    xAxis: {
-      type: 'category',
-      boundaryGap: false,
-      data: times,
-      axisLine: { show: false },
-      axisTick: { show: false },
-      axisLabel: { color: '#9CA3AF', margin: 12 }
-    },
-    yAxis: {
-      type: 'value',
-      name: '延迟 (ms)',
-      nameTextStyle: { color: '#9CA3AF', align: 'right', padding: [0, 10, 0, 0] },
-      splitLine: { show: true, lineStyle: { type: 'dashed', color: '#374151' } },
-      axisLabel: { color: '#9CA3AF' }
-    },
-    series: [
-      {
-        name: 'Avg Latency',
-        type: 'line',
-        smooth: true,
-        showSymbol: false,
-        symbolSize: 8,
-        itemStyle: { color: '#6366f1' },
-        lineStyle: { width: 3, color: '#6366f1' },
-        areaStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(99, 102, 241, 0.5)' },
-            { offset: 1, color: 'rgba(99, 102, 241, 0.0)' }
-          ])
-        },
-        data: latencies
-      }
-    ]
-  };
-};
-
-const initSlowestChart = (data) => {
-  const sorted = [...data].sort((a, b) => a.avg_latency - b.avg_latency); // Ascending for bar chart y-axis
-  const paths = sorted.map(item => item.path);
-  const latencies = sorted.map(item => item.avg_latency);
-
-  slowestOption.value = {
-    backgroundColor: 'transparent',
-    title: {
-      text: '最慢接口 Top 10',
-      left: 'center',
-      textStyle: { color: '#F3F4F6', fontSize: 16, fontWeight: 600 }
-    },
-    grid: { left: '3%', right: '4%', top: '50', bottom: '3%', containLabel: true },
-    tooltip: {
-      trigger: 'axis',
-      axisPointer: { type: 'shadow' },
-      backgroundColor: 'rgba(17, 24, 39, 0.9)',
-      borderColor: '#374151',
-      textStyle: { color: '#F9FAFB' },
-      formatter: '{b}: <span style="font-weight:bold;">{c}ms</span>'
-    },
-    xAxis: {
-      type: 'value',
-      splitLine: { show: true, lineStyle: { type: 'dashed', color: '#374151' } },
-      axisLabel: { color: '#9CA3AF' }
-    },
-    yAxis: {
-      type: 'category',
-      data: paths,
-      axisLine: { show: false },
-      axisTick: { show: false },
-      axisLabel: { color: '#D1D5DB', width: 200, overflow: 'truncate' }
-    },
-    series: [
-      {
-        name: 'Latency',
-        type: 'bar',
-        barWidth: 20,
-        data: latencies,
-        itemStyle: {
-          color: new echarts.graphic.LinearGradient(1, 0, 0, 0, [
-            { offset: 0, color: '#f43f5e' }, // rose-500
-            { offset: 1, color: '#fb7185' }  // rose-400
-          ]),
-          borderRadius: [0, 4, 4, 0]
-        },
-        label: { show: true, position: 'right', color: '#fff', formatter: '{c}ms' }
-      }
-    ]
-  };
-};
-
-onMounted(async () => {
-  try {
-    loading.value = true;
-    const [trendData, slowestData] = await Promise.all([
-      getPerformanceTrend(),
-      getSlowestPages()
-    ]);
-    initTrendChart(trendData);
-    initSlowestChart(slowestData);
-  } catch (err) {
-    console.error(err);
-  } finally {
-    loading.value = false;
-  }
-});
+import { resource } from '@/composables/resource'
+import { performanceTrend, slowPages } from '@/api/monitor'
+import State from '@/components/State.vue'
+import Trend from '@/components/Trend.vue'
+import Ranking from '@/components/Ranking.vue'
+import { computed } from 'vue'
+import { num } from '@/utils'
+const trend = resource(performanceTrend),
+  slow = resource(slowPages)
+const summaries = computed(() => {
+  const values = trend.data?.map((row) => row.avg_delay) || []
+  if (!values.length) return []
+  return [
+    ['最新均值', values.at(-1)],
+    ['最高小时均值', Math.max(...values)],
+    ['最低小时均值', Math.min(...values)],
+  ]
+})
 </script>
-
 <template>
-  <div class="performance-container">
-    <a-row :gutter="[20, 20]">
-      <a-col :span="24">
-        <a-card class="chart-card" :bordered="false">
-          <div v-if="loading" class="chart-placeholder">
-            <a-skeleton animation>
-
-              <a-skeleton-shape style="width: 100%; height: 350px;" />
-            </a-skeleton>
+  <div class="split">
+    <section class="card">
+      <div class="bar">
+        <h2>平均访问耗时</h2>
+        <small>近 24 小时 · 每小时</small>
+      </div>
+      <State :source="trend" :empty="!trend.data?.length">
+        <div class="samples">
+          <div v-for="[label, value] in summaries" :key="label">
+            <small>{{ label }}</small>
+            <strong>
+              {{ num(Math.round(value)) }}
+              <span>ms</span>
+            </strong>
           </div>
-          <v-chart v-else class="chart" :option="trendOption" autoresize />
-        </a-card>
-      </a-col>
-      
-      <a-col :span="24">
-        <a-card class="chart-card" :bordered="false">
-          <div v-if="loading" class="chart-placeholder">
-            <a-skeleton animation>
-              <a-skeleton-shape style="width: 100%; height: 350px;" />
-            </a-skeleton>
-          </div>
-          <v-chart v-else class="chart" :option="slowestOption" autoresize />
-        </a-card>
-      </a-col>
-    </a-row>
+        </div>
+        <Trend hour unit=" ms" :height="327" :data="trend.data" :series="[['avg_delay', '平均耗时']]" />
+      </State>
+    </section>
+    <section class="card">
+      <div class="bar">
+        <h2>今日慢页面</h2>
+        <small>按平均耗时排序 · 前 10</small>
+      </div>
+      <State :source="slow" :empty="!slow.data?.length">
+        <Ranking :rows="slow.data" pages field="avg_delay" unit="ms" />
+      </State>
+    </section>
   </div>
 </template>
-
-
 <style scoped>
-.performance-container {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  color: #fff;
-  padding-bottom: 20px;
+.samples {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-block: 1px solid var(--line);
+  padding-block: 20px;
+  margin-bottom: 22px;
 }
-
-.chart-card {
-
-  background: rgba(30, 30, 35, 0.6);
-  backdrop-filter: blur(10px);
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  height: 100%;
+.samples strong {
+  display: block;
+  font-size: clamp(23px, 2.1vw, 34px);
+  margin-top: 4px;
+  letter-spacing: -0.04em;
 }
-
-.card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+.samples span {
+  font-weight: 450;
+  color: var(--muted);
+  font-size: 0.56em;
+  letter-spacing: 0;
 }
-
-.header-title {
-  font-size: 16px;
-  font-weight: 600;
-  color: #F3F4F6;
-}
-
-.chart-placeholder {
-  width: 100%;
-  padding: 10px;
-}
-
-.chart {
-  height: 400px;
-  width: 100%;
-}
-
-/* Arco Card Override */
-:deep(.arco-card) {
-  background: transparent;
-}
-:deep(.arco-card-header) {
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-  height: 50px;
-  padding: 0 20px;
-}
-:deep(.arco-card-body) {
-  padding: 20px;
+@media (max-width: 920px) {
+  .samples small {
+    font-size: 11px;
+  }
+  .samples strong {
+    font-size: 20px;
+  }
 }
 </style>

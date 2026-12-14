@@ -1,217 +1,285 @@
 <script setup>
-import { reactive, ref, onMounted } from 'vue';
-import { useRouter } from 'vue-router';
-import { IconUser, IconLock } from '@arco-design/web-vue/es/icon';
-import { login } from '@/api/monitor';
-
-const router = useRouter();
-const form = reactive({
-  username: '',
-  password: '',
-  remember: false
-});
-const loading = ref(false);
-const errorMessage = ref('');
-const currentYear = ref(2025); // 初始值
-
-// 动态获取当前年份
-onMounted(() => {
-  currentYear.value = new Date().getFullYear();
-});
-
-const handleLogin = async () => {
-  if (!form.username || !form.password) {
-    errorMessage.value = '请输入用户名和密码';
-    return;
-  }
-  
-  loading.value = true;
-  errorMessage.value = '';
-  
+import { ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { Eye, EyeOff, ArrowRight, LoaderCircle } from '@lucide/vue'
+import { login } from '@/api/monitor'
+import { saveSession } from '@/api/session'
+import { site } from '@/utils'
+const router = useRouter(),
+  route = useRoute()
+const username = ref(''),
+  password = ref(''),
+  remember = ref(false),
+  visible = ref(false),
+  busy = ref(false)
+const error = ref('')
+watch(
+  () => route.query.expired,
+  (expired) => {
+    error.value = expired ? '登录已过期，请重新登录。' : ''
+  },
+  { immediate: true },
+)
+async function submit() {
+  if (busy.value || !username.value.trim() || !password.value) return
+  busy.value = true
+  error.value = ''
   try {
-    const data = await login(form.username, form.password);
-    // 兼容 data 本身是 token 字符串，或者包含 token 字段的情况
-    const token = typeof data === 'string' ? data : (data.token || data.accessToken);
-    
-    if (!token) {
-      throw new Error('登录失败：无法获取令牌');
-    }
-    
-    localStorage.setItem('token', token);
-    router.push('/');
-  } catch (err) {
-    errorMessage.value = err.message || '登录失败，请检查用户名或密码';
+    const account = username.value.trim()
+    const value = await login(account, password.value)
+    saveSession(value, account, remember.value)
+    const next = route.query.next
+    await router.replace(typeof next === 'string' && /^\/(?!\/)/.test(next) ? next : '/')
+  } catch (e) {
+    error.value =
+      e.response?.status === 401 ? '账号或密码不正确，请重新输入。' : '登录失败，请检查网络或稍后重试。'
   } finally {
-    loading.value = false;
+    busy.value = false
   }
-};
+}
 </script>
 
 <template>
-  <div class="login-container">
-    <div class="login-box">
-      <div class="login-header">
-        <div class="logo-text">Z</div>
-        <h1 class="title">Z-Monitor</h1>
-        <p class="subtitle"> Sentinel xB</p>
-      </div>
-      
-      <a-form :model="form" layout="vertical" class="login-form">
-        <a-form-item field="username" hide-label>
-          <a-input v-model="form.username" placeholder="Username" size="large">
-            <template #prefix><icon-user /></template>
-          </a-input>
-        </a-form-item>
-        <a-form-item field="password" hide-label>
-          <a-input-password v-model="form.password" placeholder="Password" size="large" allow-clear>
-            <template #prefix><icon-lock /></template>
-          </a-input-password>
-        </a-form-item>
-        
-        <div class="form-actions">
-          <a-checkbox v-model="form.remember">记住我</a-checkbox>
-          <a-link>忘记密码?</a-link>
-        </div>
-
-        <div v-if="errorMessage" class="error-msg">{{ errorMessage }}</div>
-
-        <a-button type="primary" long size="large" :loading="loading" @click="handleLogin" class="login-btn">
+  <main class="login dark">
+    <div class="art" aria-hidden="true"></div>
+    <header class="brand">
+      <img src="/orbit.svg" alt="" />
+      Orbit
+    </header>
+    <section>
+      <form @submit.prevent="submit">
+        <h1>欢迎回来</h1>
+        <p>
           登录
-        </a-button>
-      </a-form>
-    </div>
-    
-    <div class="footer">
-      &copy; {{ currentYear }} xbZhong. All rights reserved.
-    </div>
-  </div>
+          <b>{{ site.host }}</b>
+          的站点分析后台
+        </p>
+        <label for="user">账号</label>
+        <div class="field">
+          <input
+            id="user"
+            v-model="username"
+            autocomplete="username"
+            placeholder="请输入账号"
+            required
+          />
+        </div>
+        <label for="password">密码</label>
+        <div class="field">
+          <input
+            id="password"
+            v-model="password"
+            :type="visible ? 'text' : 'password'"
+            autocomplete="current-password"
+            placeholder="请输入密码"
+            required
+          />
+          <button
+            type="button"
+            class="icon"
+            @click="visible = !visible"
+            :aria-label="visible ? '隐藏密码' : '显示密码'"
+          >
+            <component :is="visible ? EyeOff : Eye" />
+          </button>
+        </div>
+        <label class="remember">
+          <input type="checkbox" v-model="remember" />
+          保持登录
+        </label>
+        <div role="alert" v-if="error" class="red">{{ error }}</div>
+        <button class="primary" :disabled="busy || !username.trim() || !password">
+          <LoaderCircle v-if="busy" class="spin" />
+          {{ busy ? '正在登录' : '登录控制台' }}
+          <ArrowRight v-if="!busy" />
+        </button>
+      </form>
+    </section>
+    <footer>© {{ new Date().getFullYear() }} Orbit Analytics</footer>
+  </main>
 </template>
-
 <style scoped>
-.login-container {
-  height: 100vh;
-  width: 100vw;
+.login {
+  min-height: 100svh;
+  background: #0a0b0d;
+  color: #f6f6f7;
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  background-color: #17171A;
-  background-image: 
-    radial-gradient(circle at 10% 20%, rgba(22, 93, 255, 0.1) 0%, transparent 20%),
-    radial-gradient(circle at 90% 80%, rgba(114, 46, 209, 0.1) 0%, transparent 20%);
-  position: relative;
   overflow: hidden;
+  padding: clamp(24px, 4vw, 56px) clamp(40px, 8vw, 190px) 38px;
 }
-
-/* Decorative background lines */
-.login-container::before {
-  content: '';
+.art {
   position: absolute;
-  top: 0; left: 0; right: 0; bottom: 0;
-  background-image: linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-  linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
-  background-size: 50px 50px;
+  z-index: -1;
+  inset: 0 -9% 0 31%;
+  background:
+    linear-gradient(90deg, #0a0b0d, transparent 27%),
+    url(../assets/horizon.webp) center/cover no-repeat;
   pointer-events: none;
 }
-
-.login-box {
-  width: 400px;
-  padding: 40px;
-  background: rgba(255, 255, 255, 0.04);
-  backdrop-filter: blur(20px);
-  border-radius: 12px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  z-index: 1;
+.brand {
+  font-size: 29px;
 }
-
-.login-header {
-  text-align: center;
-  margin-bottom: 32px;
+.brand img {
+  width: 38px;
 }
-
-.logo-text {
-  width: 48px;
-  height: 48px;
-  background: linear-gradient(135deg, #165DFF 0%, #722ED1 100%);
-  border-radius: 8px;
+section {
+  flex: 1;
   display: flex;
   align-items: center;
-  justify-content: center;
-  font-size: 24px;
-  font-weight: bold;
-  color: white;
-  margin: 0 auto 16px;
-  font-family: 'DIN Alternate', sans-serif;
+  padding: 64px 0;
 }
-
-.title {
-  color: #fff;
-  font-family: 'DIN Alternate', sans-serif;
-  font-size: 24px;
-  margin: 0 0 8px;
-  letter-spacing: 1px;
+form {
+  width: min(34vw, 376px);
 }
-
-.subtitle {
-  color: var(--color-text-3);
+h1 {
+  font-size: clamp(30px, 2.7vw, 43px);
+  letter-spacing: -1.4px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+p {
+  color: #9a9b9f;
+  margin: 12px 0 38px;
+  font-size: 15px;
+}
+p b {
+  font-weight: 550;
+  color: #d2d3d5;
+}
+label {
+  display: block;
+  margin: 22px 0 9px;
+  color: #e1e1e2;
   font-size: 14px;
+  font-weight: 500;
+}
+.field {
+  display: flex;
+  align-items: center;
+  height: 48px;
+  padding: 0 8px 0 15px;
+  background: #17181bec;
+  border: 1px solid #343538;
+  border-radius: 9px;
+}
+.field:focus-within {
+  border-color: #ff7c40;
+  box-shadow: 0 0 0 3px #ff7c4017;
+}
+.field input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  outline: none;
+  box-shadow: none;
+  padding: 0;
+  height: 100%;
+  font-size: 15px;
+  color: #fff;
+}
+input::placeholder {
+  color: #797a80;
+}
+.remember {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  cursor: pointer;
+  font-size: 13px;
+  color: #b7b9bf;
+  margin: 18px 0 28px;
+  width: fit-content;
+}
+.remember input {
+  accent-color: #ff7639;
+  width: 15px;
+  height: 15px;
   margin: 0;
 }
-
-.login-form :deep(.arco-input-wrapper) {
-  background-color: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: #fff;
+.primary {
+  width: 100%;
+  height: 48px;
+  font-size: 15px;
+  position: relative;
+  border-radius: 9px;
+  color: #180d06;
+  background: linear-gradient(#ff8849, #ff7135);
+  box-shadow: 0 1px 0 #ffad7e inset;
+  font-weight: 650;
 }
-
-.login-form :deep(.arco-input-wrapper:hover),
-.login-form :deep(.arco-input-wrapper:focus-within) {
-  background-color: rgba(255, 255, 255, 0.08);
-  border-color: #165DFF;
+.primary:disabled {
+  opacity: 1;
+  cursor: default;
 }
-
-.form-actions {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 24px;
+.primary:hover:not(:disabled) {
+  filter: brightness(1.12);
 }
-
-.error-msg {
-  color: rgb(var(--red-6));
-  font-size: 12px;
-  margin-bottom: 12px;
-  text-align: center;
-}
-
-.login-btn {
-  background: linear-gradient(90deg, #165DFF 0%, #722ED1 100%);
-  border: none;
-  font-weight: bold;
-  transition: all 0.3s;
-}
-
-.login-btn:hover {
-  opacity: 0.9;
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(22, 93, 255, 0.3);
-}
-
-.footer {
+.primary svg:last-child {
   position: absolute;
-  bottom: 20px;
-  color: var(--color-text-4);
-  font-size: 12px;
+  right: 17px;
 }
-
-/* Fix browser autofill style */
-.login-form :deep(input:-webkit-autofill),
-.login-form :deep(input:-webkit-autofill:hover), 
-.login-form :deep(input:-webkit-autofill:focus), 
-.login-form :deep(input:-webkit-autofill:active) {
-  /* Use transition to prevent background color change, keeping it transparent/original */
-  transition: background-color 99999s ease-in-out 0s;
-  -webkit-text-fill-color: white !important;
-  caret-color: white;
+[role='alert'] {
+  margin-bottom: 16px;
+}
+footer {
+  font-size: 12px;
+  color: #888b90;
+}
+@media (max-width: 900px) {
+  .login {
+    padding-inline: 6vw;
+  }
+  .art {
+    left: 33%;
+    right: -27%;
+  }
+  form {
+    width: 39vw;
+  }
+}
+@media (max-width: 680px) {
+  .login {
+    padding: 22px 26px 24px;
+  }
+  .art {
+    inset: 0 0 auto;
+    height: clamp(215px, 36svh, 340px);
+    background:
+      linear-gradient(180deg, #0a0b0d77, transparent 25%, transparent 57%, #0a0b0d 100%),
+      url(../assets/horizon-mobile.webp) center 48% / cover;
+  }
+  section {
+    align-items: start;
+    justify-content: center;
+    padding: clamp(140px, 23svh, 226px) 0 40px;
+  }
+  form {
+    width: min(100%, 410px);
+  }
+  .brand {
+    font-size: 23px;
+  }
+  .brand img {
+    width: 30px;
+  }
+  h1 {
+    font-size: 29px;
+  }
+  p {
+    margin: 9px 0 24px;
+    font-size: 14px;
+  }
+  footer {
+    text-align: center;
+  }
+  label {
+    margin-top: 16px;
+  }
+  .field input {
+    font-size: 16px;
+  }
 }
 </style>

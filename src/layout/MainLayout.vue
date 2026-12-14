@@ -1,109 +1,148 @@
 <script setup>
-import { ref } from 'vue';
-import { useRouter, useRoute } from 'vue-router';
-import { IconDashboard, IconFile, IconCommon, IconThunderbolt, IconExport, IconPublic, IconMessage } from '@arco-design/web-vue/es/icon';
+import { ref, watch, onScopeDispose } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import {
+  LayoutDashboard,
+  Files,
+  Activity,
+  Globe2,
+  Map,
+  MessagesSquare,
+  ScrollText,
+  LogOut,
+  Moon,
+  Sun,
+  Menu,
+  RefreshCw,
+  ArrowUpRight,
+  CalendarDays,
+  X,
+} from '@lucide/vue'
+import { username, clearSession } from '@/api/session'
+import { site, isoDay } from '@/utils'
+import { ui, toggleTheme } from '@/composables/resource'
+const router = useRouter(),
+  route = useRoute()
 
-const router = useRouter();
-const route = useRoute();
-const collapsed = ref(false);
-
-const onClickMenuItem = (key) => {
-  router.push(key);
-};
-
-const handleLogout = () => {
-  localStorage.removeItem('token');
-  localStorage.removeItem('user');
-  router.push('/login');
-};
+const links = [
+  ['/', '站点概览', LayoutDashboard],
+  ['/pages', '页面分析', Files],
+  ['/performance', '性能监控', Activity],
+  ['/map/world', '全球分布', Globe2],
+  ['/map/china', '中国分布', Map],
+  ['/comments', '社区互动', MessagesSquare],
+  ['/logs', '访问日志', ScrollText],
+]
+const open = ref(false),
+  spinning = ref(false),
+  confirm = ref(null)
+const displayName = username()
+const today = ref(isoDay())
+const rollover = setInterval(() => {
+  if (today.value !== isoDay()) {
+    today.value = isoDay()
+    ui.refresh++
+  }
+}, 30000)
+onScopeDispose(() => clearInterval(rollover))
+watch(
+  () => route.fullPath,
+  () => (open.value = false),
+)
+function refresh() {
+  ui.refresh++
+  spinning.value = true
+  today.value = isoDay()
+  setTimeout(() => (spinning.value = false), 580)
+}
+function logout() {
+  clearSession()
+  router.replace('/login')
+}
 </script>
 
 <template>
-  <a-layout class="layout-demo">
-    <a-layout-sider
-      collapsible
-      :collapsed="collapsed"
-      @collapse="val => collapsed = val"
-      breakpoint="xl"
-    >
-      <div class="logo">
-        <div v-if="!collapsed" class="logo-text">Admin</div>
-        <div v-else class="logo-text">Z</div>
-      </div>
-      <a-menu
-        :selected-keys="[route.path]"
-        @menu-item-click="onClickMenuItem"
-      >
-        <a-menu-item key="/">
-          <template #icon><icon-dashboard /></template>
-          监控大屏
-        </a-menu-item>
-        <a-menu-item key="/pages">
-          <template #icon><icon-common /></template>
-          页面分析
-        </a-menu-item>
-        <a-menu-item key="/performance">
-          <template #icon><icon-thunderbolt /></template>
-          性能监控
-        </a-menu-item>
-        <a-sub-menu key="map">
-          <template #icon><icon-public /></template>
-          <template #title>访客地图</template>
-          <a-menu-item key="/map/world">全球分布</a-menu-item>
-          <a-menu-item key="/map/china">中国分布</a-menu-item>
-        </a-sub-menu>
-        <a-menu-item key="/comments">
-          <template #icon><icon-message /></template>
-          社区互动
-        </a-menu-item>
-        <a-menu-item key="/logs">
-          <template #icon><icon-file /></template>
-          访问日志
-        </a-menu-item>
-      </a-menu>
-    </a-layout-sider>
-    <a-layout>
-      <a-layout-header style="padding-left: 20px; padding-right: 20px; background: var(--color-bg-2); border-bottom: 1px solid var(--color-border);">
-        <div class="header-content">
-          <h2 class="brand-title">Z-Monitor</h2>
-          <div style="flex: 1;"></div>
-          <a-button type="text" status="danger" @click="handleLogout">
-            <template #icon><icon-export /></template>
-            退出登录
-          </a-button>
+  <div class="shell" :class="{ dark: ui.dark, open }" @keydown.esc="open = false">
+    <header class="topnav">
+      <div class="frame">
+        <button
+          class="icon mobile"
+          @click="open = !open"
+          :aria-expanded="open"
+          :aria-label="open ? '关闭菜单' : '打开菜单'"
+        >
+          <component :is="open ? X : Menu" />
+        </button>
+        <router-link class="brand" to="/">
+          <img src="/orbit.svg" alt="" />
+          Orbit
+        </router-link>
+        <a class="site" :href="site.href" target="_blank" rel="noopener" title="打开站点">
+          {{ site.host }}
+          <ArrowUpRight />
+        </a>
+        <button v-if="open" class="scrim" aria-label="关闭" @click="open = false" />
+        <nav aria-label="工作台">
+          <router-link
+            v-for="[url, label, icon] in links"
+            :key="url"
+            :to="url"
+            :class="{ active: route.path === url || (url === '/pages' && route.name === 'PageDetail') }"
+            @click="open = false"
+          >
+            <component :is="icon" />
+            {{ label }}
+          </router-link>
+          <a class="mobile-site" :href="site.href" target="_blank" rel="noopener">
+            <ArrowUpRight />
+            {{ site.host }}
+          </a>
+        </nav>
+        <div class="account row">
+          <button class="icon" :title="ui.dark ? '浅色模式' : '深色模式'" @click="toggleTheme">
+            <component :is="ui.dark ? Sun : Moon" />
+          </button>
+          <div class="user-menu row">
+            <span class="avatar" :title="displayName">{{ displayName[0].toUpperCase() }}</span>
+            <button class="icon" title="退出登录" aria-label="退出登录" @click="confirm.showModal()">
+              <LogOut />
+            </button>
+          </div>
         </div>
-      </a-layout-header>
-      <a-layout-content style="padding: 20px; overflow-y: auto; background: #17171A;">
-        <router-view />
-      </a-layout-content>
-    </a-layout>
-  </a-layout>
+      </div>
+    </header>
+    <main class="frame workspace">
+      <div class="headline">
+        <h1>{{ route.meta.title }}</h1>
+        <div class="row">
+          <span class="date" title="北京时间">
+            <CalendarDays />
+            {{ today.replace('-', ' 年 ').replace('-', ' 月 ') }} 日
+          </span>
+          <button
+            class="btn refresh"
+            aria-label="刷新数据"
+            title="刷新数据"
+            :disabled="spinning"
+            @click="refresh"
+          >
+            <RefreshCw :class="{ spin: spinning }" />
+            <span>刷新</span>
+          </button>
+        </div>
+      </div>
+      <router-view :key="route.path" />
+    </main>
+    <dialog ref="confirm">
+      <div class="row">
+        <LogOut />
+        <h2>退出 Orbit？</h2>
+      </div>
+      <p>当前账号为 {{ displayName }}，下次访问时需要重新登录。</p>
+      <div class="row end">
+        <button class="btn" @click="confirm.close()">取消</button>
+        <button class="primary" @click="logout">退出登录</button>
+      </div>
+    </dialog>
+  </div>
 </template>
-
-<style scoped>
-.layout-demo {
-  height: 100vh;
-  background: #17171A;
-}
-.logo {
-  height: 32px;
-  margin: 12px 8px;
-  background: rgba(255, 255, 255, 0.1);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: white;
-  font-weight: bold;
-  border-radius: 2px;
-}
-.header-content {
-  display: flex;
-  align-items: center;
-  height: 100%;
-}
-.brand-title {
-  color: #fff;
-  font-family: 'DIN Alternate', 'Roboto', sans-serif;
-  letter-spacing: 1px;
-}
-</style>

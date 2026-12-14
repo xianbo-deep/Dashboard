@@ -1,405 +1,343 @@
 <script setup>
-import { ref, reactive, onMounted, computed } from 'vue';
-import { getLogs } from '@/api/monitor';
-import { 
-  IconSearch, 
-  IconRefresh, 
-  IconDesktop, 
-  IconMobile, 
-  IconCode,
-  IconBug,
-  IconThunderbolt,
-  IconUserGroup,
-  IconEye
-} from '@arco-design/web-vue/es/icon';
-
-// --- State ---
-const loading = ref(false);
-const data = ref([]);
-const pagination = reactive({
-  current: 1,
-  pageSize: 10,
-  total: 0,
-  showTotal: true,
-  showJumper: true,
-  showPageSize: true
-});
-
-const searchForm = reactive({
-  keyword: '',
-  status: '',
-  latency: undefined // Change to undefined or integer, initially empty
-});
-
-const drawerVisible = ref(false);
-const currentLog = ref({});
-
-// --- Helpers ---
-const parseUA = (ua) => {
-  if (!ua) return { browser: 'Unknown', os: 'Unknown', type: 'desktop' };
-  
-  let browser = 'Other';
-  if (ua.includes('Chrome')) browser = 'Chrome';
-  else if (ua.includes('Firefox')) browser = 'Firefox';
-  else if (ua.includes('Safari') && !ua.includes('Chrome')) browser = 'Safari';
-  else if (ua.includes('Edge')) browser = 'Edge';
-
-  let os = 'Other';
-  let type = 'desktop';
-  if (ua.includes('Windows')) { os = 'Windows'; type = 'desktop'; }
-  else if (ua.includes('Mac')) { os = 'MacOS'; type = 'desktop'; }
-  else if (ua.includes('Linux')) { os = 'Linux'; type = 'desktop'; }
-  else if (ua.includes('Android')) { os = 'Android'; type = 'mobile'; }
-  else if (ua.includes('iPhone') || ua.includes('iPad')) { os = 'iOS'; type = 'mobile'; }
-
-  return { browser, os, type };
-};
-
-// --- Columns ---
-const columns = [
-  {
-    title: '访问时间',
-    dataIndex: 'visit_time',
-    width: 180,
+import { computed, ref, reactive, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { Search, RotateCcw, X, ArrowDownUp, ChevronRight } from '@lucide/vue'
+import { logs } from '@/api/monitor'
+import { statusColor, num } from '@/utils'
+import { resource } from '@/composables/resource'
+import State from '@/components/State.vue'
+import Pager from '@/components/Pager.vue'
+const route = useRoute(),
+  router = useRouter()
+const form = reactive({ keyword: '', status: '', latency: '' })
+const query = computed(() => ({
+  keyword: String(route.query.keyword || ''),
+  status: String(route.query.status || ''),
+  latency: Number(route.query.latency) || '',
+  page: Math.max(1, parseInt(route.query.page) || 1),
+  pageSize: [10, 20, 50, 100].includes(+route.query.size) ? +route.query.size : 10,
+}))
+const statuses = computed(() =>
+  [
+    ...new Set(
+      [
+        '200',
+        '201',
+        '204',
+        '301',
+        '302',
+        '304',
+        '400',
+        '401',
+        '403',
+        '404',
+        '429',
+        '500',
+        '502',
+        '503',
+        query.value.status,
+      ].filter(Boolean),
+    ),
+  ].sort(),
+)
+const selected = ref(),
+  drawer = ref(),
+  order = ref(0)
+watch(
+  query,
+  (q) => {
+    Object.assign(form, { keyword: q.keyword, status: q.status, latency: q.latency })
+    order.value = 0
   },
-  {
-    title: '访客ID',
-    dataIndex: 'visitor_id',
-    width: 120,
-    ellipsis: true,
-    tooltip: true,
-  },
-  {
-    title: '状态码',
-    dataIndex: 'status',
-    width: 100,
-    slotName: 'status',
-  },
-  {
-    title: '耗时',
-    dataIndex: 'latency',
-    width: 120,
-    slotName: 'latency',
-    sortable: {
-      sortDirections: ['ascend', 'descend']
-    }
-  },
-  {
-    title: '访客 IP',
-    dataIndex: 'ip',
-    width: 140,
-    slotName: 'ip',
-  },
-  {
-    title: '地理位置',
-    dataIndex: 'location',
-    width: 200,
-    slotName: 'location',
-  },
-  {
-    title: '访问路径',
-    dataIndex: 'path',
-    ellipsis: true,
-    tooltip: true,
-  },
-  {
-    title: '设备信息',
-    dataIndex: 'user_agent',
-    width: 160,
-    slotName: 'user_agent',
-  },
-];
-
-// --- Logic ---
-const fetchData = async (params = {}) => {
-  loading.value = true;
-  try {
-    const query = {
-      page: params.current || pagination.current,
-      pageSize: params.pageSize || pagination.pageSize,
-      keyword: searchForm.keyword,
-      status: searchForm.status,
-    };
-
-    // 只有当有值的时候才传递 latency，并确保转为整数
-    if (searchForm.latency) {
-        query.latency = parseInt(searchForm.latency, 10);
-    }
-
-    // In a real app, pass searchForm to API
-    const res = await getLogs(query);
-    
-    data.value = res.list;
-    pagination.total = res.total;
-    pagination.current = res.page || params.current; // Use backend current page if available
-    pagination.pageSize = res.page_size || params.pageSize;
-  } catch (err) {
-    console.error('Fetch logs failed', err);
-  } finally {
-    loading.value = false;
-  }
-};
-
-const onPageChange = (current) => {
-  fetchData({ current });
-};
-
-const onPageSizeChange = (pageSize) => {
-  fetchData({ current: 1, pageSize });
-};
-
-const onSearch = () => {
-  fetchData({ current: 1 });
-};
-
-const onReset = () => {
-  searchForm.keyword = '';
-  searchForm.status = '';
-  searchForm.latency = undefined;
-  fetchData({ current: 1 });
-};
-
-const onRowClick = (record) => {
-  currentLog.value = record;
-  drawerVisible.value = true;
-};
-
-onMounted(() => {
-  fetchData();
-});
+  { immediate: true },
+)
+function search() {
+  router.replace({
+    query: {
+      keyword: form.keyword.trim() || undefined,
+      status: form.status || undefined,
+      latency: form.latency || undefined,
+      size: query.value.pageSize,
+    },
+  })
+}
+function reset() {
+  Object.assign(form, { keyword: '', status: '', latency: '' })
+  search()
+}
+const table = resource((signal) => logs(query.value, signal), [query])
+const rows = computed(() => {
+  const list = table.data?.list || []
+  return order.value ? [...list].sort((a, b) => (a.latency - b.latency) * order.value) : list
+})
+const fields = {
+  visit_time: '访问时间',
+  client_time: '客户端时间',
+  path: '访问页面',
+  visitor_id: '访客 ID',
+  ip: 'IP 地址',
+  country: '国家 / 地区',
+  region: '省份',
+  city: '城市',
+  device: '设备',
+  os: '系统',
+  browser: '浏览器',
+  source: '来源',
+  medium: '媒介',
+  referer: '引用页',
+  user_agent: 'User Agent',
+}
+function inspect(row) {
+  selected.value = row
+  drawer.value.showModal()
+}
+function pageChange(page, size) {
+  router.replace({ query: { ...route.query, page, size } })
+}
+function shortPath(path) {
+  return path?.replace(/^https?:\/\/[^/]+/, '') || '/'
+}
 </script>
-
 <template>
-  <div class="logs-container">
-    <!-- Main Content -->
-    <a-card title="访问日志监控" :bordered="false" class="logs-card">
-      <template #extra>
-        <a-space>
-          <a-input-search 
-            v-model="searchForm.keyword" 
-            placeholder="搜索 IP / ID / 路径" 
-            style="width: 240px" 
-            @search="onSearch"
-            @press-enter="onSearch"
-          />
-          <a-select v-model="searchForm.status" placeholder="状态码" style="width: 120px" allow-clear @change="onSearch">
-            <a-option :value="200">200 OK</a-option>
-            <a-option :value="301">301 Moved</a-option>
-            <a-option :value="404">404 Not Found</a-option>
-            <a-option :value="500">500 Error</a-option>
-          </a-select>
-          <a-input-number 
-            v-model="searchForm.latency" 
-            placeholder="最小耗时(ms)" 
-            style="width: 140px" 
-            allow-clear 
-            hide-button
-            @change="onSearch"
-          >
-             <template #prefix>
-                >
-             </template>
-          </a-input-number>
-          <a-button type="outline" @click="onReset">
-            <template #icon><icon-refresh /></template>
-            重置
-          </a-button>
-        </a-space>
-      </template>
-
-      <a-table
-        :data="data"
-        :columns="columns"
-        :loading="loading"
-        :pagination="pagination"
-        @page-change="onPageChange"
-        @page-size-change="onPageSizeChange"
-        @row-click="onRowClick"
-        row-key="id"
-        stripe
-        hoverable
-        :bordered="{ cell: true }"
-      >
-        <template #status="{ record }">
-          <a-tag :color="record.status >= 200 && record.status < 300 ? 'green' : record.status >= 300 && record.status < 400 ? 'orange' : 'red'">
-            {{ record.status }}
-          </a-tag>
-        </template>
-        
-        <template #latency="{ record }">
-          <span :class="['latency-cell', { 'latency-high': record.latency > 500, 'latency-low': record.latency < 200 }]">
-            {{ record.latency }}ms
-          </span>
-        </template>
-        
-        <template #ip="{ record }">
-          <span class="font-mono">{{ record.ip }}</span>
-        </template>
-
-        <template #location="{ record }">
-          <div class="location-cell">
-            <div class="city">{{ record.city }}</div>
-            <div class="region">{{ record.region }} <span v-if="record.country">· {{ record.country }}</span></div>
-          </div>
-        </template>
-
-        <template #user_agent="{ record }">
-          <a-tooltip :content="record.user_agent">
-            <div class="ua-cell">
-              <component :is="parseUA(record.user_agent).type === 'mobile' ? IconMobile : IconDesktop" />
-              <span class="ua-text">{{ parseUA(record.user_agent).browser }}</span>
-              <span class="ua-os">{{ parseUA(record.user_agent).os }}</span>
-            </div>
-          </a-tooltip>
-        </template>
-      </a-table>
-    </a-card>
-
-    <!-- Detail Drawer -->
-    <a-drawer 
-      :visible="drawerVisible" 
-      @ok="drawerVisible = false" 
-      @cancel="drawerVisible = false" 
-      width="500px"
-      title="日志详情"
-      :footer="false"
-    >
-      <div v-if="currentLog" class="log-detail">
-        <a-descriptions :column="1" bordered>
-          <a-descriptions-item label="访客 ID">{{ currentLog.visitor_id }}</a-descriptions-item>
-          <a-descriptions-item label="IP 地址">{{ currentLog.ip }}</a-descriptions-item>
-          <a-descriptions-item label="客户端时间" v-if="currentLog.client_time">{{ currentLog.client_time }}</a-descriptions-item>
-          
-          <a-descriptions-item label="地理位置">
-             {{ [currentLog.country, currentLog.region, currentLog.city].filter(Boolean).join(' · ') || '-' }}
-          </a-descriptions-item>
-
-          <a-descriptions-item label="访问路径">
-            <code class="path-code">{{ currentLog.path }}</code>
-          </a-descriptions-item>
-          
-          <a-descriptions-item label="状态码">
-            <a-tag :color="currentLog.status >= 200 && currentLog.status < 300 ? 'green' : 'red'">{{ currentLog.status }}</a-tag>
-          </a-descriptions-item>
-          <a-descriptions-item label="响应耗时">{{ currentLog.latency }}ms</a-descriptions-item>
-          
-          <a-descriptions-item label="来源媒介" v-if="currentLog.medium">{{ currentLog.medium }}</a-descriptions-item>
-          <a-descriptions-item label="来源" v-if="currentLog.source">{{ currentLog.source }}</a-descriptions-item>
-          
-          <a-descriptions-item label="引用页" v-if="currentLog.referer">
-            <div style="word-break: break-all;">{{ currentLog.referer }}</div>
-          </a-descriptions-item>
-
-          <a-descriptions-item label="设备" v-if="currentLog.device">{{ currentLog.device }}</a-descriptions-item>
-          <a-descriptions-item label="操作系统" v-if="currentLog.os">{{ currentLog.os }}</a-descriptions-item>
-          <a-descriptions-item label="浏览器" v-if="currentLog.browser">{{ currentLog.browser }}</a-descriptions-item>
-          
-          <a-descriptions-item label="User Agent">
-            <div class="ua-full">{{ currentLog.user_agent }}</div>
-          </a-descriptions-item>
-        </a-descriptions>
+  <section class="card">
+    <form class="bar" @submit.prevent="search">
+      <div class="row wrap filters">
+        <input
+          v-model="form.keyword"
+          type="search"
+          aria-label="搜索 IP、访客 ID 或路径"
+          placeholder="IP、访客 ID 或路径"
+        />
+        <select v-model="form.status" @change="search" aria-label="状态码">
+          <option value="">全部状态码</option>
+          <option v-for="code in statuses" :key="code">{{ code }}</option>
+        </select>
+        <input
+          type="number"
+          min="0"
+          step="1"
+          v-model="form.latency"
+          placeholder="耗时超过 (ms)"
+          aria-label="耗时超过毫秒"
+        />
       </div>
-    </a-drawer>
-  </div>
+      <div class="row">
+        <button class="primary">
+          <Search />
+          搜索
+        </button>
+        <button type="button" class="btn" @click="reset">
+          <RotateCcw />
+          重置
+        </button>
+      </div>
+    </form>
+    <State :source="table">
+      <div v-if="rows.length" class="scroll logs">
+        <table>
+          <thead>
+            <tr>
+              <th>访问时间</th>
+              <th>访问路径</th>
+              <th>状态码</th>
+              <th>
+                <button
+                  @click="order = order === 0 ? -1 : order === -1 ? 1 : 0"
+                  title="本页排序"
+                  class="row small-icon text"
+                >
+                  耗时
+                  <ArrowDownUp v-if="!order" />
+                  <span v-else>{{ order === 1 ? '↑' : '↓' }}</span>
+                </button>
+              </th>
+              <th>访客 IP</th>
+              <th>地理位置</th>
+              <th>设备</th>
+              <th>访客 ID</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="(row, i) in rows"
+              :key="i"
+              tabindex="0"
+              @keydown.enter.self="inspect(row)"
+              @click="inspect(row)"
+            >
+              <td>{{ row.visit_time }}</td>
+              <td>
+                <strong class="truncate" :title="row.path">{{ shortPath(row.path) }}</strong>
+              </td>
+              <td>
+                <span class="pill" :class="statusColor(row.status)">{{ row.status }}</span>
+              </td>
+              <td :class="{ orange: row.latency > 500 }">{{ num(row.latency) }} ms</td>
+              <td>{{ row.ip }}</td>
+              <td>{{ [row.country, row.region, row.city].filter(Boolean).join(' · ') || '—' }}</td>
+              <td>{{ [row.os, row.browser].filter(Boolean).join(' / ') || row.device || '—' }}</td>
+              <td :title="row.visitor_id">{{ row.visitor_id?.slice(0, 10) }}</td>
+              <td>
+                <button class="icon" title="查看访问详情"><ChevronRight /></button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div v-else class="state">没有符合条件的访问日志</div>
+      <Pager v-if="table.data.total" :data="table.data" @change="pageChange" />
+    </State>
+    <dialog ref="drawer" @click.self="drawer.close()">
+      <div v-if="selected">
+        <div class="bar">
+          <h2>访问详情</h2>
+          <button class="icon" aria-label="关闭详情" @click="drawer.close()"><X /></button>
+        </div>
+        <div class="row">
+          <span class="pill" :class="statusColor(selected.status)">{{ selected.status }}</span>
+          {{ selected.latency }} ms
+        </div>
+        <dl>
+          <template v-for="(label, field) in fields" :key="field">
+            <dt>{{ label }}</dt>
+            <dd>{{ selected[field] || '—' }}</dd>
+          </template>
+        </dl>
+      </div>
+    </dialog>
+  </section>
 </template>
-
 <style scoped>
-.logs-container {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+.filters input[type='number'] {
+  width: 144px;
 }
-
-.stat-card {
-  background: rgba(255, 255, 255, 0.04);
-  backdrop-filter: blur(10px);
-  border-radius: 8px;
-  transition: all 0.3s;
+.filters input[type='search'] {
+  width: 222px;
 }
-.stat-card:hover {
-  transform: translateY(-2px);
-  background: rgba(255, 255, 255, 0.08);
+@media (min-width: 761px) {
+  .logs th:last-child,
+  .logs td:last-child {
+    position: sticky;
+    right: 0;
+    background: var(--card);
+  }
+  .logs tr:hover td:last-child {
+    background: var(--wash);
+  }
 }
-
-.logs-card {
-  background: rgba(255, 255, 255, 0.04);
-  backdrop-filter: blur(10px);
-  border-radius: 8px;
+tr {
+  cursor: pointer;
 }
-
-:deep(.arco-table-th) {
-  background-color: rgba(255, 255, 255, 0.02);
+td {
+  padding: 9px 12px;
 }
-
-.location-cell {
-  line-height: 1.3;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
+td .truncate {
+  max-width: 200px;
 }
-.location-cell .city {
-  font-weight: 500;
-  font-size: 14px;
+dialog {
+  width: min(92vw, 480px);
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0 0 0 auto;
+  border-radius: 20px 0 0 20px;
+  inset: 0;
 }
-.location-cell .region {
-  font-size: 12px;
-  color: var(--color-text-3);
-}
-
-.latency-cell {
-  font-weight: 500;
-}
-.latency-high {
-  color: #f53f3f;
-  font-weight: bold;
-}
-.latency-low {
-  color: #00b42a;
-}
-
-.font-mono {
-  font-family: 'Menlo', 'Monaco', 'Courier New', monospace;
-}
-
-.ua-cell {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+dl {
+  display: grid;
+  grid-template-columns: 100px 1fr;
+  gap: 20px 6px;
+  margin-top: 28px;
   font-size: 13px;
 }
-.ua-text {
-  font-weight: 500;
+dt {
+  color: var(--muted);
 }
-.ua-os {
-  color: var(--color-text-3);
-  font-size: 12px;
+dd {
+  overflow-wrap: anywhere;
+  margin: 0;
 }
-
-.path-code {
-  background: rgba(255,255,255,0.1);
-  padding: 2px 4px;
-  border-radius: 4px;
-  font-family: monospace;
+@media (max-width: 760px) {
+  .filters input[type='search'] {
+    width: 100%;
+  }
+  .filters > * {
+    flex: auto;
+  }
 }
-
-.ua-full {
-  word-break: break-all;
-  font-size: 12px;
-  color: var(--color-text-3);
-}
-
-.json-view {
-  margin-top: 20px;
-}
-.json-view h4 {
-  margin-bottom: 8px;
-}
-.json-view pre {
-  background: #1a1a1a;
-  padding: 12px;
-  border-radius: 4px;
-  overflow-x: auto;
-  font-size: 12px;
-  color: #a9b7c6;
+@media (max-width: 760px) {
+  .logs table,
+  .logs tbody,
+  .logs td,
+  .logs thead {
+    display: block;
+    min-width: 0;
+    width: 100%;
+    border: 0;
+  }
+  .logs th {
+    display: none;
+  }
+  .logs th:nth-child(4) {
+    display: block;
+    border-radius: 9px;
+    padding: 8px 10px;
+  }
+  .logs th button::before {
+    content: '按';
+  }
+  .logs th button::after {
+    content: '排序';
+  }
+  .logs tbody tr {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    gap: 7px 12px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--line);
+    align-items: center;
+  }
+  .logs tbody td {
+    padding: 0;
+    font-size: 12px;
+  }
+  .logs td:first-child {
+    grid-row: 2;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .logs td:nth-child(2) {
+    grid-row: 1;
+    grid-column: 1/3;
+  }
+  .logs td:nth-child(2) strong {
+    max-width: 100%;
+    font-size: 14px;
+  }
+  .logs td:nth-child(3) {
+    grid-row: 1;
+    grid-column: 3;
+    text-align: end;
+  }
+  .logs td:nth-child(4) {
+    grid-row: 2;
+    grid-column: 3;
+    text-align: end;
+  }
+  .logs td:nth-child(5) {
+    grid-row: 2;
+    grid-column: 2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 26vw;
+  }
+  .logs td:nth-child(n + 6) {
+    display: none;
+  }
+  .logs tbody tr:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
 }
 </style>

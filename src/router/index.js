@@ -1,82 +1,74 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
-import MainLayout from '../layout/MainLayout.vue'
-import Dashboard from '../views/Dashboard.vue'
-import AccessLogs from '../views/AccessLogs.vue'
-import Pages from '../views/Pages.vue'
-import PageDetail from '../views/PageDetail.vue'
-import Performance from '../views/Performance.vue'
-import WorldMap from '../views/WorldMap.vue'
-import ChinaMap from '../views/ChinaMap.vue'
-import Comments from '../views/Comments.vue'
-import Login from '../views/Login.vue'
-
+import { token } from '@/api/session'
 const router = createRouter({
   history: createWebHashHistory(),
   routes: [
     {
       path: '/login',
       name: 'login',
-      component: Login
+      component: () => import('@/views/Login.vue'),
+      meta: { title: '登录' },
     },
     {
       path: '/',
-      component: MainLayout,
+      component: () => import('@/layout/MainLayout.vue'),
       children: [
         {
           path: '',
           name: 'dashboard',
-          component: Dashboard
-        },
-        {
-          path: 'logs',
-          name: 'logs',
-          component: AccessLogs
+          component: () => import('@/views/Dashboard.vue'),
+          meta: { title: '站点概览' },
         },
         {
           path: 'pages',
           name: 'pages',
-          component: Pages
+          component: () => import('@/views/Pages.vue'),
+          meta: { title: '页面分析' },
         },
         {
           path: 'pages/detail',
           name: 'PageDetail',
-          component: PageDetail
+          component: () => import('@/views/PageDetail.vue'),
+          meta: { title: '页面详情' },
         },
         {
           path: 'performance',
           name: 'performance',
-          component: Performance
+          component: () => import('@/views/Performance.vue'),
+          meta: { title: '性能监控' },
         },
-        {
-          path: 'map/world',
-          name: 'world-map',
-          component: WorldMap
-        },
-        {
-          path: 'map/china',
-          name: 'china-map',
-          component: ChinaMap
-        },
+        ...['world', 'china'].map((area) => ({
+          path: 'map/' + area,
+          name: area + '-map',
+          component: () => import('@/views/VisitorMap.vue'),
+          meta: { title: area === 'world' ? '全球分布' : '中国分布' },
+        })),
         {
           path: 'comments',
           name: 'comments',
-          component: Comments
-        }
-      ]
-    }
-  ]
+          component: () => import('@/views/Comments.vue'),
+          meta: { title: '社区互动' },
+        },
+        {
+          path: 'logs',
+          name: 'logs',
+          component: () => import('@/views/AccessLogs.vue'),
+          meta: { title: '访问日志' },
+        },
+      ],
+    },
+    { path: '/:pathMatch(.*)*', redirect: '/' },
+  ],
+  scrollBehavior(to, from, saved) {
+    return saved || (to.path !== from.path ? { top: 0 } : false)
+  },
 })
-
-router.beforeEach((to, from, next) => {
-  const isAuthenticated = !!localStorage.getItem('token');
-  
-  if (to.name !== 'login' && !isAuthenticated) {
-    next({ name: 'login' });
-  } else if (to.name === 'login' && isAuthenticated) {
-    next({ name: 'dashboard' }); 
-  } else {
-    next();
-  }
-});
-
+router.beforeEach((to) => {
+  if (to.name !== 'login' && !token())
+    return { name: 'login', query: to.path === '/' ? {} : { next: to.fullPath } }
+  if (to.name === 'login' && token()) return '/'
+})
+router.afterEach((to) => {
+  document.title = to.meta.title + ' · Orbit'
+})
 export default router

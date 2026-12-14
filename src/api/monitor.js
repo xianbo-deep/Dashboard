@@ -1,360 +1,100 @@
-import axios from 'axios';
+import axios from 'axios'
+import router from '@/router'
+import { token, clearSession } from './session'
 
-const apiClient = axios.create({
-  baseURL: 'https://api.xbzhong.cn',
-  timeout: 10000
-});
-
-export function createDashboardSocket(token) {
-  const url = new URL('/admin/ws', apiClient.defaults.baseURL);
-  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-  url.searchParams.set('token', token);
-  return new WebSocket(url.toString());
+const endpoint = new URL(import.meta.env.VITE_API_BASE_URL || 'https://api.xbzhong.cn', location.origin)
+const api = axios.create({ baseURL: endpoint.href, timeout: 10000 })
+api.interceptors.request.use((config) => {
+  if (config.url !== '/admin/login' && token()) config.headers.Authorization = 'Bearer ' + token()
+  return config
+})
+function expire(config) {
+  if (
+    config?.url === '/admin/login' ||
+    !token() ||
+    config?.headers?.Authorization !== 'Bearer ' + token()
+  )
+    return
+  clearSession()
+  router.replace({ name: 'login', query: { expired: '1', next: router.currentRoute.value.fullPath } })
 }
-
-// Request interceptor to add token
-apiClient.interceptors.request.use(config => {
-  const token = localStorage.getItem('token');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-}, error => {
-  return Promise.reject(error);
-});
-
-// Response interceptor to unwrap data
-apiClient.interceptors.response.use(response => {
-  const res = response.data;
-  // 兼容 code=0 或 code=200 为成功状态
-  if (res.code === 200 || res.code === 0) {
-    return res.data;
-  } else {
-    // 排除登录接口，避免登录失败时刷新页面
-    if (res.code === 401 && !response.config.url.includes('/login')) {
-        localStorage.removeItem('token');
-        window.location.href = '/login';
-    }
-    return Promise.reject(new Error(res.message || 'Error'));
-  }
-}, error => {
-  if (error.response && error.response.status === 401 && !(error.config && error.config.url.includes('/login'))) {
-    localStorage.removeItem('token');
-    window.location.href = '/login';
-  }
-  return Promise.reject(error);
-});
-
-// --- Auth ---
-export function login(username, password) {
-  return apiClient.post('/admin/login', { username, password });
+api.interceptors.response.use(
+  ({ data, config }) => {
+    if ([0, 200].includes(data?.code)) return data.data
+    if ([1001, 2000, 2001, 2005, 401].includes(data?.code)) expire(config)
+    throw Error('服务未能返回有效数据')
+  },
+  (err) => {
+    if (err.response?.status === 401) expire(err.config)
+    return Promise.reject(err)
+  },
+)
+export function dashboardSocket() {
+  const url = new URL(endpoint)
+  url.pathname = url.pathname.replace(/\/$/, '') + '/admin/ws'
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  url.searchParams.set('token', token())
+  return new WebSocket(url)
 }
-
-// --- Dashboard ---
-
-export function getTrendData() {
-  return apiClient.get('/admin/dashboard/trend').then(data => {
-    return data.map(item => {
-        const dateObj = new Date(item.date);
-        const dateStr = `${dateObj.getMonth() + 1}-${dateObj.getDate()}`;
-        return {
-            date: dateStr,
-            pv: item.pv,
-            uv: item.uv
-        };
-    });
-  });
+export async function login(username, password) {
+  const result = await api.post('/admin/login', { username, password })
+  const value = typeof result === 'string' ? result : result?.token || result?.accessToken
+  if (typeof value !== 'string' || !value) throw Error('登录响应无效')
+  return value
 }
-
-
-
-export function getDashboardSummary() {
-    return apiClient.get('/admin/dashboard/summary');
+const get = (url, params, signal) => api.get('/admin/' + url, { params, signal })
+function list(data) {
+  if (data === null) return []
+  if (!Array.isArray(data)) throw Error('列表格式异常')
+  return data
 }
-
-export function getDashboardInsights(limit = 10) {
-    return apiClient.get('/admin/dashboard/insights', { params: { limit } });
+function pageResult(data) {
+  if (!Number.isFinite(data?.total) || !(data.page_size > 0) || !(data.page > 0))
+    throw Error('分页数据异常')
+  return { ...data, list: list(data.list) }
 }
-
-// --- Access Logs ---
-
-export function getLogs(params) {
-  const query = {
-      page: params.page || 1,
-      page_size: params.pageSize || 10,
-      path: params.path,
-      ip: params.ip,
-      method: params.method,
-      status: params.status,
-      latency: params.latency,
-      start: params.startTime || params.start,
-      end: params.endTime || params.end
-  };
-
-  // If keyword is present, it might need to be handled. 
-  // Since the user provided struct doesn't have 'keyword', 
-  // we might want to map it to 'path' or 'ip' if one is detected, 
-  // or pass it along if the backend possibly supports it (custom binding).
-  // For now, let's keep it to avoid breaking if backend supports it hiddenly.
-  if (params.keyword) {
-      query.keyword = params.keyword;
-      // Heuristic: if keyword looks like IP, send as IP?
-      // For now, trust the backend or user's future instruction.
-  }
-  
-  // Clean undefined
-  Object.keys(query).forEach(key => query[key] === undefined && delete query[key]);
-
-  return apiClient.get('/admin/accesslog/logs', { params: query });
-}
-
-// ==========================================
-//                 ANALYSIS (PAGES)
-// ==========================================
-
-export function getAnalysisMetrics(days = 7) {
-  return apiClient.get('/admin/analysis/metrics', { params: { days } });
-}
-
-export function getAnalysisTrend(days = 7) {
-  return apiClient.get('/admin/analysis/trend', { params: { days } }).then(data => {
-    return data.map(item => {
-        const dateObj = new Date(item.date);
-        const dateStr = `${dateObj.getMonth() + 1}-${dateObj.getDate()}`;
-        return {
-            date: dateStr,
-            pv: item.pv,
-            uv: item.uv
-        };
-    });
-  });
-}
-
-export function getRankings(days = 7) {
-  return apiClient.get('/admin/analysis/rank', { params: { days } }).then(data => {
-      return data.map(item => ({
-          path: item.path,
-          view_count: item.pv
-      }));
-  });
-}
-
-export function getAnalysisPath(params, days = 7) {
-   const query = {
-      page: params.page || 1,
-      page_size: params.pageSize || 10,
-      days,
-      path: params.path
-  };
-  return apiClient.get('/admin/analysis/path', { params: query });
-}
-
-export function getAnalysisPathSource(path, days = 7) {
-  return apiClient.get('/admin/analysis/source', { params: { path, days } });
-}
-
-export function getPageStats(days = 7) {
-  return getAnalysisPath({ page: 1, pageSize: 100 }, days).then(res => {
-      return res.list.map(item => ({
-          path: item.path,
-          pv: item.pv,
-          uv: item.uv,
-          avg_latency: item.avgLatency
-      }));
-  });
-}
-
-// --- Performance ---
-
-export function getPerformanceTrend() {
-  return apiClient.get('/admin/performance/averageDelay').then(data => {
-      return (data || []).map(item => {
-          const d = new Date(item.time);
-          const hour = d.getHours().toString().padStart(2, '0') + ':00';
-          return {
-              time: hour,
-              latency: item.avg_delay
-          };
-      });
-  });
-}
-
-export function getSlowestPages(limit = 10) {
-  return apiClient.get('/admin/performance/slowPages', { params: { limit } }).then(data => {
-      // Backend returns []SlowDelayItem { path, avg_delay }
-      return (data || []).map(item => ({
-          path: item.path,
-          avg_latency: item.avg_delay
-      }));
-  });
-}
-
-// --- Visitor Map ---
-
-export function getWorldStats(start, end) {
-    const params = {};
-    if (start) params.startTime = start;
-    if (end) params.endTime = end;
-  return apiClient.get('/admin/visitormap/map', { params }).then(data => {
-      return (data || []).map(item => ({
-          name: item.country,
-          // 根据后端返回 {"country":"Singapore","visitors":3} 修正字段映射
-          value: item.visitors
-      }));
-  });
-}
-
-export function getChinaStats(start, end) {
-    const params = {};
-    if (start) params.startTime = start;
-    if (end) params.endTime = end;
-  return apiClient.get('/admin/visitormap/chineseMap', { params }).then(data => {
-      // Return raw data to let the component handle specific formatting
-      return data || [];
-  });
-}
-
-// --- Comments ---
-
-export function getCommentsData() {
-  return Promise.all([
-    getCommentStats(7),
-    getCommentActivities(),
-    getInteractionTrend(7),
-    getTopContributors()
-  ]).then(([stats, activities, trend, contributors]) => {
-    return {
-      stats,
-      activities,
-      trend,
-      contributors
-    };
-  });
-}
-
-export function getCommentStats(days = 7) {
-  const d = days === 'all' ? 365 : days;
-  return apiClient.get('/admin/discussionmap/metric', { params: { days: d } }).then(data => {
-      return {
-          comments: data.total_comments,
-          replies: data.total_replies,
-          reactions: data.total_reactions
-      };
-  });
-}
-
-export function getCommentActivities(limit = 5) {
-   return apiClient.get('/admin/discussionmap/feed', { params: { limit } }).then(data => {
-       // Handle different response structures (direct array or wrapped in list/items)
-       let list = [];
-       if (Array.isArray(data)) {
-           list = data;
-       } else if (data && Array.isArray(data.list)) {
-           list = data.list;
-       } else if (data && Array.isArray(data.items)) {
-           list = data.items;
-       }
-
-       console.log('Raw feed data:', list); // Debug log
-
-       return list.map((item, index) => {
-           // Parse path to get a shorter target name if possible
-           let targetDisplay = item.path;
-           try {
-               if (item.path.startsWith('http')) {
-                   const urlObj = new URL(item.path);
-                   targetDisplay = urlObj.pathname;
-                   if (targetDisplay === '/' || targetDisplay === '') targetDisplay = 'Home';
-               }
-           } catch (e) { /* ignore */ }
-
-           return {
-               id: `${item.name}-${item.timestamp}-${index}`, // Unique ID
-               user: item.name,
-               userUrl: item.url, // User profile URL (e.g. GitHub)
-               avatar: item.avatar,
-               action: item.event_type, // "comment", "reaction", "reply"
-               target: targetDisplay, 
-               content: item.content,
-               url: item.path, // Content URL (e.g. Blog Post)
-               time: item.time ? new Date(item.time).toLocaleString() : '',
-               timestamp: item.timestamp,
-               type: item.event_type,
-               replyTo: {
-                   name: item.replyToName,
-                   avatar: item.replyToAvatar,
-                   content: item.replyToContent
-               }
-           };
-       });
-   });
-}
-
-export function getInteractionTrend(days = 7) {
-    return apiClient.get('/admin/discussionmap/trend', { params: { days } }).then(data => {
-        return data.map(item => ({
-            date: item.date,
-            comments: item.totalComments,
-            replies: item.totalReplies,
-            reactions: item.totalResponses // Matching struct json:"totalResponses"
-        }));
-    });
-}
-
-export function getTopContributors() {
-    return apiClient.get('/admin/discussionmap/activeuser', { params: { limit: 10 } }).then(data => {
-        return data.map(item => ({
-            name: item.name,
-            avatar: item.avatar,
-            url: item.url, // User profile URL
-            count: item.totalFeeds
-        }));
-    });
-}
-
-// --- Page Detail ---
-
-export function getPageDetail(path) {
-    const p1 = apiClient.get('/admin/analysis/pathDetail/trend', { params: { path } });
-    const p2 = apiClient.get('/admin/analysis/pathDetail/source', { params: { path } });
-    const p3 = apiClient.get('/admin/analysis/pathDetail/device', { params: { path } });
-    const p4 = apiClient.get('/admin/analysis/pathDetail/metric', { params: { path } });
-
-    return Promise.all([p1, p2, p3, p4]).then(([trendData, countryData, deviceData, metricData]) => {
-        
-        const trend = (trendData || []).map(item => {
-            const dateObj = new Date(item.date);
-            const dateStr = `${(dateObj.getMonth() + 1).toString().padStart(2, '0')}-${dateObj.getDate().toString().padStart(2, '0')} ${dateObj.getHours().toString().padStart(2, '0')}:${dateObj.getMinutes().toString().padStart(2, '0')}`;
-            return {
-                time: dateStr, 
-                pv: item.pv,
-                uv: item.uv,
-                timestamp: item.timestamp
-            };
-        });
-
-        const countries = (countryData || []).map(item => ({
-            name: item.country,
-            value: item.count
-        }));
-
-        const devices = (deviceData || []).map(item => ({
-            name: item.device,
-            value: item.count
-        }));
-
-        const stats = {
-            pv: metricData?.pv || 0,
-            uv: metricData?.uv || 0
-        };
-
-        return {
-            path,
-            stats,
-            trend,
-            countries,
-            devices
-        };
-    });
-}
-
+export const summary = (signal) =>
+  get('dashboard/summary', {}, signal).then((data) => {
+    if (![data?.pv, data?.uv, data?.online_count, data?.total_log_count].every(Number.isFinite))
+      throw Error('统计数据异常')
+    return data
+  })
+export const historyTrend = (signal) => get('dashboard/trend', {}, signal).then(list)
+export const insights = (signal) =>
+  get('dashboard/insights', { limit: 6 }, signal).then((data) => {
+    if (!data || !('error_logs' in data) || !('geo_stat_items' in data)) throw Error('概览数据异常')
+    return { geo: list(data.geo_stat_items), logs: list(data.error_logs) }
+  })
+// The Go access-log request embeds PageRequest (page_size), while AnalysisRequest binds pageSize.
+export const logs = ({ page, pageSize, keyword, status, latency }, signal) =>
+  get(
+    'accesslog/logs',
+    {
+      page,
+      page_size: pageSize,
+      keyword: keyword || undefined,
+      status: status || undefined,
+      latency: latency || undefined,
+    },
+    signal,
+  ).then(pageResult)
+export const metrics = (days, signal) => get('analysis/metrics', { days }, signal)
+export const trend = (days, signal) => get('analysis/trend', { days }, signal).then(list)
+export const rankings = (days, signal) => get('analysis/rank', { days }, signal).then(list)
+export const paths = ({ page, pageSize, days, path }, signal) =>
+  get(
+    'analysis/' + (path ? 'querypath' : 'path'),
+    { page, pageSize, days, path: path || undefined },
+    signal,
+  ).then(pageResult)
+export const sources = (path, days, signal) => get('analysis/source', { path, days }, signal)
+export const detail = (kind, path, signal) =>
+  get('analysis/pathDetail/' + kind, { path }, signal).then((data) =>
+    kind === 'metric' ? data : list(data),
+  )
+export const performanceTrend = (signal) => get('performance/averageDelay', {}, signal).then(list)
+export const slowPages = (signal) => get('performance/slowPages', { limit: 10 }, signal).then(list)
+export const visitors = (china, startTime, endTime, signal) =>
+  get('visitormap/' + (china ? 'chineseMap' : 'map'), { startTime, endTime }, signal).then(list)
+export const discussions = (kind, params, signal) =>
+  get('discussionmap/' + kind, params, signal).then((data) => (kind === 'metric' ? data : list(data)))
