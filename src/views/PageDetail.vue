@@ -39,7 +39,7 @@ function back() {
     <State :source="stats">
       <div class="duo">
         <Metric label="累计浏览量" :value="stats.data?.pv" :icon="Eye" />
-        <Metric label="累计访客数" :icon="UsersRound" :value="stats.data?.uv" tone="var(--blue)" />
+        <Metric label="累计访客数" :icon="UsersRound" :value="stats.data?.uv" tone="var(--teal)" />
       </div>
     </State>
     <section class="card">

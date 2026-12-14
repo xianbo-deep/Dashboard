@@ -1,9 +1,9 @@
 <script setup>
-import { computed, ref, reactive, watch } from 'vue'
+import { computed, ref, reactive, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Search, RotateCcw, X, ArrowDownUp, ChevronRight } from '@lucide/vue'
+import { Search, RotateCcw, X, ArrowDownUp, ChevronRight, Inbox } from '@lucide/vue'
 import { logs } from '@/api/monitor'
-import { statusColor, num } from '@/utils'
+import { statusColor, num, shortDay } from '@/utils'
 import { resource } from '@/composables/resource'
 import State from '@/components/State.vue'
 import Pager from '@/components/Pager.vue'
@@ -71,25 +71,21 @@ const rows = computed(() => {
   return order.value ? [...list].sort((a, b) => (a.latency - b.latency) * order.value) : list
 })
 const fields = {
-  visit_time: '访问时间',
-  client_time: '客户端时间',
-  path: '访问页面',
-  visitor_id: '访客 ID',
-  ip: 'IP 地址',
-  country: '国家 / 地区',
-  region: '省份',
-  city: '城市',
-  device: '设备',
-  os: '系统',
-  browser: '浏览器',
-  source: '来源',
-  medium: '媒介',
-  referer: '引用页',
-  user_agent: 'User Agent',
+  访问信息: {
+    visit_time: '访问时间',
+    client_time: '客户端时间',
+    visitor_id: '访客 ID',
+    ip: 'IP 地址',
+  },
+  地理位置: { country: '国家 / 地区', region: '省份', city: '城市' },
+  设备信息: { device: '设备', os: '系统', browser: '浏览器', user_agent: 'User Agent' },
+  流量来源: { source: '来源', medium: '媒介', referer: '引用页' },
 }
-function inspect(row) {
+async function inspect(row) {
   selected.value = row
+  await nextTick()
   drawer.value.showModal()
+  drawer.value.scrollTop = 0
 }
 function pageChange(page, size) {
   router.replace({ query: { ...route.query, page, size } })
@@ -97,157 +93,324 @@ function pageChange(page, size) {
 function shortPath(path) {
   return path?.replace(/^https?:\/\/[^/]+/, '') || '/'
 }
+function locationLabel(row) {
+  return [...new Set([row.country, row.region, row.city].filter(Boolean))].join(' · ') || '—'
+}
 </script>
 <template>
-  <section class="card">
-    <form class="bar" @submit.prevent="search">
-      <div class="row wrap filters">
+  <section class="card activity">
+    <form class="filters" @submit.prevent="search">
+      <div class="keyword">
+        <Search />
         <input
           v-model="form.keyword"
           type="search"
           aria-label="搜索 IP、访客 ID 或路径"
           placeholder="IP、访客 ID 或路径"
         />
-        <select v-model="form.status" @change="search" aria-label="状态码">
-          <option value="">全部状态码</option>
-          <option v-for="code in statuses" :key="code">{{ code }}</option>
-        </select>
+      </div>
+      <select
+        v-model="form.status"
+        @change="$event.target.form.requestSubmit()"
+        aria-label="状态码"
+      >
+        <option value="">全部状态码</option>
+        <option v-for="code in statuses" :key="code">{{ code }}</option>
+      </select>
+      <div class="latency">
         <input
           type="number"
           min="0"
           step="1"
           v-model="form.latency"
-          placeholder="耗时超过 (ms)"
+          placeholder="耗时超过"
           aria-label="耗时超过毫秒"
         />
+        <span>ms</span>
       </div>
-      <div class="row">
-        <button class="primary">
-          <Search />
-          搜索
-        </button>
-        <button type="button" class="btn" @click="reset">
-          <RotateCcw />
-          重置
-        </button>
-      </div>
+      <button class="primary">搜索</button>
+      <button type="button" class="btn" @click="reset">
+        <RotateCcw />
+        重置
+      </button>
     </form>
     <State :source="table">
       <div v-if="rows.length" class="scroll logs">
-        <table>
+        <table aria-label="访问记录">
           <thead>
             <tr>
-              <th>访问时间</th>
-              <th>访问路径</th>
-              <th>状态码</th>
-              <th>
+              <th class="timestamp">访问时间</th>
+              <th class="path">访问路径</th>
+              <th class="code">状态码</th>
+              <th
+                class="duration"
+                :aria-sort="!order ? 'none' : order === 1 ? 'ascending' : 'descending'"
+              >
                 <button
                   @click="order = order === 0 ? -1 : order === -1 ? 1 : 0"
                   title="本页排序"
                   class="row small-icon text"
                 >
-                  耗时
+                  <span class="mobile-label">本页按</span>耗时
                   <ArrowDownUp v-if="!order" />
                   <span v-else>{{ order === 1 ? '↑' : '↓' }}</span>
                 </button>
               </th>
-              <th>访客 IP</th>
-              <th>地理位置</th>
-              <th>设备</th>
-              <th>访客 ID</th>
-              <th></th>
+              <th class="visitor">访客 IP / 地理位置</th>
+              <th class="device">设备 / 浏览器</th>
+              <th class="identifier">访客 ID</th>
+              <th class="action" aria-label="详情"></th>
             </tr>
           </thead>
           <tbody>
-            <tr
-              v-for="(row, i) in rows"
-              :key="i"
-              tabindex="0"
-              @keydown.enter.self="inspect(row)"
-              @click="inspect(row)"
-            >
-              <td>{{ row.visit_time }}</td>
-              <td>
+            <tr v-for="(row, i) in rows" :key="i" @click="inspect(row)">
+              <td class="timestamp" :title="row.visit_time">
+                <strong>{{ row.visit_time?.slice(11, 19) || row.visit_time || '—' }}</strong>
+                <small v-if="row.visit_time?.length > 10">{{ row.visit_time.slice(0, 10) }}</small>
+                <span v-if="row.visit_time?.length > 10" class="mobile-label">
+                  {{ shortDay(row.visit_time) }}
+                </span>
+              </td>
+              <td class="path">
                 <strong class="truncate" :title="row.path">{{ shortPath(row.path) }}</strong>
               </td>
-              <td>
-                <span class="pill" :class="statusColor(row.status)">{{ row.status }}</span>
+              <td class="code">
+                <span class="pill" :class="statusColor(row.status)"
+                  ><i class="dot" />{{ row.status }}</span
+                >
               </td>
-              <td :class="{ orange: row.latency > 500 }">{{ num(row.latency) }} ms</td>
-              <td>{{ row.ip }}</td>
-              <td>{{ [row.country, row.region, row.city].filter(Boolean).join(' · ') || '—' }}</td>
-              <td>{{ [row.os, row.browser].filter(Boolean).join(' / ') || row.device || '—' }}</td>
-              <td :title="row.visitor_id">{{ row.visitor_id?.slice(0, 10) }}</td>
-              <td>
-                <button class="icon" title="查看访问详情"><ChevronRight /></button>
+              <td class="duration" :class="{ orange: row.latency > 500 }">
+                {{ num(row.latency) }} ms
+              </td>
+              <td class="visitor">
+                <span class="truncate" :title="row.ip">{{ row.ip || '—' }}</span>
+                <small class="truncate" :title="locationLabel(row)">{{ locationLabel(row) }}</small>
+              </td>
+              <td class="device">
+                <span class="truncate">{{ row.os || row.device || '—' }}</span>
+                <small class="truncate">{{ row.browser || '—' }}</small>
+              </td>
+              <td class="identifier" :title="row.visitor_id">
+                <span class="truncate">{{ row.visitor_id || '—' }}</span>
+              </td>
+              <td class="action">
+                <button class="icon" title="查看访问详情" :aria-label="'查看访问详情 ' + row.path">
+                  <ChevronRight />
+                </button>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
-      <div v-else class="state">没有符合条件的访问日志</div>
+      <div v-else class="state">
+        <Inbox />
+        没有符合条件的访问日志
+        <button
+          v-if="query.keyword || query.latency || query.status || query.page > 1"
+          class="link"
+          @click="reset"
+        >
+          重置筛选并返回第一页
+        </button>
+      </div>
       <Pager v-if="table.data.total" :data="table.data" @change="pageChange" />
     </State>
-    <dialog ref="drawer" @click.self="drawer.close()">
+    <dialog ref="drawer" aria-labelledby="log-title" @click.self="drawer.close()">
       <div v-if="selected">
-        <div class="bar">
-          <h2>访问详情</h2>
-          <button class="icon" aria-label="关闭详情" @click="drawer.close()"><X /></button>
+        <header class="row spread">
+          <h2 id="log-title">访问详情</h2>
+          <button autofocus class="icon" aria-label="关闭详情" @click="drawer.close()">
+            <X />
+          </button>
+        </header>
+        <div class="request">
+          <div class="row">
+            <span class="pill" :class="statusColor(selected.status)">
+              <i class="dot" />{{ selected.status }}
+            </span>
+            {{ num(selected.latency) }} ms
+          </div>
+          <strong>{{ selected.path || '—' }}</strong>
         </div>
-        <div class="row">
-          <span class="pill" :class="statusColor(selected.status)">{{ selected.status }}</span>
-          {{ selected.latency }} ms
-        </div>
-        <dl>
-          <template v-for="(label, field) in fields" :key="field">
-            <dt>{{ label }}</dt>
-            <dd>{{ selected[field] || '—' }}</dd>
-          </template>
-        </dl>
+        <section v-for="(group, name) in fields" :key="name">
+          <h3>{{ name }}</h3>
+          <dl>
+            <template v-for="(label, field) in group" :key="field">
+              <dt>{{ label }}</dt>
+              <dd>{{ selected[field] || '—' }}</dd>
+            </template>
+          </dl>
+        </section>
       </div>
     </dialog>
   </section>
 </template>
 <style scoped>
-.filters input[type='number'] {
-  width: 144px;
+.activity {
+  container-type: inline-size;
 }
-.filters input[type='search'] {
-  width: 222px;
+.filters {
+  display: grid;
+  grid-template-columns: 1fr 146px 146px 84px auto;
+  gap: 12px;
+  margin-bottom: 20px;
 }
-@media (min-width: 761px) {
-  .logs th:last-child,
-  .logs td:last-child {
-    position: sticky;
-    right: 0;
-    background: var(--card);
-  }
-  .logs tr:hover td:last-child {
-    background: var(--wash);
-  }
+.filters > * {
+  min-width: 0;
+  height: 38px;
 }
-tr {
-  cursor: pointer;
+.filters input {
+  width: 100%;
+  height: 100%;
+}
+.keyword,
+.latency {
+  position: relative;
+  color: var(--muted);
+}
+.keyword svg,
+.latency span {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  font-size: 12px;
+}
+.keyword svg {
+  left: 12px;
+  width: 16px;
+}
+.keyword input {
+  padding-left: 36px;
+}
+.latency span {
+  right: 12px;
+}
+.latency input {
+  padding-right: 36px;
+}
+table {
+  table-layout: fixed;
+}
+th {
+  background: var(--wash);
+  border-bottom: 0;
+  padding: 0 10px;
+  height: 40px;
+}
+th:first-child {
+  border-radius: 9px 0 0 9px;
+}
+th:last-child {
+  border-radius: 0 9px 9px 0;
 }
 td {
-  padding: 9px 12px;
+  padding: 11px 10px;
 }
 td .truncate {
-  max-width: 200px;
+  max-width: 100%;
+}
+td small {
+  display: block;
+  margin-top: 1px;
+}
+tbody tr {
+  cursor: pointer;
+}
+tbody tr:is(:hover, :focus-within) :is(.path strong, .icon) {
+  color: var(--accent);
+}
+th.timestamp {
+  width: 112px;
+}
+.timestamp {
+  padding-left: 16px;
+}
+th.code {
+  width: 84px;
+}
+.pill {
+  gap: 6px;
+  border-radius: 6px;
+  padding: 3px 9px;
+}
+th.duration {
+  width: 94px;
+}
+.duration button {
+  height: 36px;
+  gap: 5px;
+  font: inherit;
+}
+th.visitor {
+  width: 19%;
+}
+th.device {
+  width: 14%;
+}
+th.identifier {
+  width: 14%;
+}
+th.action {
+  width: 46px;
+}
+.action {
+  padding-inline: 2px 10px;
+  color: var(--muted);
+}
+.action .icon {
+  color: inherit;
+}
+.mobile-label {
+  display: none;
 }
 dialog {
-  width: min(92vw, 480px);
+  width: min(100vw, 460px);
+  max-width: 100vw;
   height: 100dvh;
   max-height: 100dvh;
   margin: 0 0 0 auto;
-  border-radius: 20px 0 0 20px;
+  border: 0;
+  border-radius: 16px 0 0 16px;
   inset: 0;
+  padding: 0;
+  overscroll-behavior: contain;
+}
+dialog > div {
+  min-height: 100%;
+  padding: 0 var(--pad) var(--pad);
+}
+dialog header {
+  position: sticky;
+  top: 0;
+  background: var(--card);
+  padding: 16px 0;
+}
+.request {
+  background: var(--wash);
+  padding: 16px;
+  border-radius: 12px;
+  font-size: 13px;
+  color: var(--sub);
+}
+.request strong {
+  display: block;
+  margin-top: 10px;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+dialog section {
+  padding: 20px 0;
+}
+dialog section + section {
+  border-top: 1px solid var(--grid);
 }
 dl {
   display: grid;
-  grid-template-columns: 100px 1fr;
-  gap: 20px 6px;
-  margin-top: 28px;
+  grid-template-columns: 90px 1fr;
+  gap: 10px;
+  margin: 12px 0 0;
   font-size: 13px;
 }
 dt {
@@ -257,87 +420,139 @@ dd {
   overflow-wrap: anywhere;
   margin: 0;
 }
-@media (max-width: 760px) {
-  .filters input[type='search'] {
-    width: 100%;
-  }
-  .filters > * {
-    flex: auto;
+@container (max-width: 1040px) {
+  .identifier {
+    display: none;
   }
 }
-@media (max-width: 760px) {
-  .logs table,
-  .logs tbody,
-  .logs td,
-  .logs thead {
+@container (max-width: 815px) {
+  .device {
+    display: none;
+  }
+  th.visitor {
+    width: 161px;
+  }
+  .filters {
+    grid-template-columns: 1fr 124px 122px auto auto;
+    gap: 8px;
+  }
+}
+@container (max-width: 675px) {
+  .filters {
+    grid-template-columns: 1fr 1fr;
+    margin-bottom: 14px;
+  }
+  .keyword {
+    grid-column: 1 / -1;
+  }
+  table,
+  tbody,
+  td,
+  thead {
     display: block;
     min-width: 0;
     width: 100%;
     border: 0;
   }
-  .logs th {
+  th,
+  .visitor small,
+  .timestamp small {
     display: none;
   }
-  .logs th:nth-child(4) {
-    display: block;
-    border-radius: 9px;
-    padding: 8px 10px;
+  thead tr {
+    display: flex;
+    background: var(--wash);
+    border-radius: 8px;
+    justify-content: space-between;
+    align-items: center;
+    padding-inline: 9px;
   }
-  .logs th button::before {
-    content: '按';
+  .mobile-label,
+  th.path,
+  th.duration {
+    display: inline;
+    width: auto;
+    height: auto;
+    background: none;
+    padding: 0;
   }
-  .logs th button::after {
-    content: '排序';
-  }
-  .logs tbody tr {
+  tbody tr {
     display: grid;
-    grid-template-columns: 1fr auto auto;
-    gap: 7px 12px;
+    grid-template-columns: auto 1fr auto;
+    gap: 8px;
     padding: 14px 0;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--grid);
     align-items: center;
   }
-  .logs tbody td {
+  tbody tr:last-child {
+    border: 0;
+  }
+  tbody td {
     padding: 0;
+    width: auto;
     font-size: 12px;
   }
-  .logs td:first-child {
-    grid-row: 2;
-    color: var(--muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .logs td:nth-child(2) {
-    grid-row: 1;
+  td.path {
     grid-column: 1/3;
-  }
-  .logs td:nth-child(2) strong {
-    max-width: 100%;
+    grid-row: 1;
     font-size: 14px;
   }
-  .logs td:nth-child(3) {
+  td.code {
+    grid-column: 3;
     grid-row: 1;
+    text-align: right;
+    padding-right: 26px;
+  }
+  td.action {
     grid-column: 3;
-    text-align: end;
+    grid-row: 1;
+    justify-self: end;
+    padding: 0;
   }
-  .logs td:nth-child(4) {
+  .action .icon {
+    width: 24px;
+    height: 30px;
+  }
+  td.timestamp {
+    display: flex;
+    flex-direction: row-reverse;
+    justify-content: flex-end;
     grid-row: 2;
+    padding: 0;
+    gap: 4px;
+  }
+  td.timestamp strong,
+  td.timestamp,
+  td.visitor {
+    color: var(--muted);
+    font-weight: 400;
+  }
+  td.visitor {
+    grid-row: 2;
+    text-align: center;
+  }
+  td.duration {
     grid-column: 3;
-    text-align: end;
-  }
-  .logs td:nth-child(5) {
     grid-row: 2;
-    grid-column: 2;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 26vw;
+    text-align: right;
   }
-  .logs td:nth-child(n + 6) {
-    display: none;
+}
+@container (max-width: 325px) {
+  .filters input,
+  .filters select {
+    font-size: 12px;
   }
-  .logs tbody tr:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
+  .filters select {
+    padding: 0 6px;
+  }
+  .latency input {
+    padding-left: 8px;
+  }
+  .latency input::-webkit-inner-spin-button {
+    appearance: none;
+  }
+  tbody tr {
+    gap: 6px;
   }
 }
 </style>

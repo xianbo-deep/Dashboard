@@ -1,5 +1,5 @@
 import { watch, reactive, shallowReactive, onScopeDispose } from 'vue'
-export const ui = reactive({ dark: localStorage.getItem('orbit.theme') !== 'light', refresh: 0 })
+export const ui = reactive({ dark: localStorage.getItem('orbit.theme') === 'dark', refresh: 0 })
 export function toggleTheme() {
   ui.dark = !ui.dark
   localStorage.setItem('orbit.theme', ui.dark ? 'dark' : 'light')

@@ -1,18 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
-import {
-  Eye,
-  UsersRound,
-  Radio,
-  Database,
-  ArrowUpRight,
-  ChevronRight,
-  RefreshCw,
-  ChartNoAxesColumn,
-  ChartLine,
-  FileText,
-  House,
-} from '@lucide/vue'
+import { ArrowUpRight, ChevronRight, RefreshCw, ChartNoAxesColumn, ChartLine } from '@lucide/vue'
 import Metric from '@/components/Metric.vue'
 import Trend from '@/components/Trend.vue'
 import Range from '@/components/Range.vue'
@@ -31,14 +19,19 @@ const geo = resource(insights)
 const hot = resource((signal) => paths({ page: 1, pageSize: 6, days: 7 }, signal))
 const rows = computed(() =>
   (week.data || []).map((d) =>
-    d.date === isoDay() && stats.value.pv != null ? { ...d, pv: stats.value.pv, uv: stats.value.uv } : d,
+    d.date === isoDay() && stats.value.pv != null
+      ? { ...d, pv: stats.value.pv, uv: stats.value.uv }
+      : d,
   ),
 )
 const chart = computed(() => (days.value === 7 ? rows.value : extra.data))
 const total = computed(() => geo.data?.geo.reduce((sum, item) => sum + item.count, 0) || 0)
 const bars = ref(false)
 const regions = computed(() =>
-  (geo.data?.geo || []).map((row) => ({ ...row, share: total.value ? row.count / total.value : 0 })),
+  (geo.data?.geo || []).map((row) => ({
+    ...row,
+    share: total.value ? row.count / total.value : 0,
+  })),
 )
 function logTime(value) {
   const date = isoDay(new Date(value))
@@ -67,31 +60,28 @@ function diff(key) {
       </button>
     </div>
     <div class="metrics">
-      <Metric
-        label="今日浏览量"
-        :icon="Eye"
-        :value="stats.pv"
-        :diff="diff('pv')"
-        :series="rows.map((r) => r.pv)"
-        note="今日 PV"
-      />
+      <Metric label="今日浏览量" art="views" :value="stats.pv" :diff="diff('pv')" note="今日 PV" />
       <Metric
         label="今日访客数"
-        :icon="UsersRound"
+        art="visitors"
         :value="stats.uv"
-        tone="var(--blue)"
+        tone="var(--teal)"
         :diff="diff('uv')"
-        :series="rows.map((r) => r.uv)"
         note="今日 UV"
       />
-      <Metric label="实时在线" :icon="Radio" :value="stats.online_count" tone="var(--green)">
-        <span :class="status === '实时连接' ? 'green' : 'orange'" class="row live">
+      <Metric label="实时在线" art="signal" :value="stats.online_count" tone="var(--purple)">
+        <span :class="status === '实时连接' ? 'green' : 'orange'" class="row live" role="status">
           <i class="dot"></i>
           {{ status }}
         </span>
         <span class="window">· 近 3 分钟</span>
       </Metric>
-      <Metric label="累计访问日志" :icon="Database" :value="stats.total_log_count" tone="var(--orange)">
+      <Metric
+        label="累计访问日志"
+        art="archive"
+        :value="stats.total_log_count"
+        tone="var(--orange)"
+      >
         <router-link class="row small-icon" to="/logs">
           {{ snapshot.updated ? time(snapshot.updated) + ' 更新' : '查看日志' }}
           <ArrowUpRight />
@@ -126,7 +116,7 @@ function diff(key) {
           </div>
         </div>
         <State :source="visible" :empty="!chart?.length">
-          <Trend :data="chart" :height="290" :bars="bars" />
+          <Trend :data="chart" :height="274" :bars="bars" averages />
         </State>
       </section>
       <section class="card geography">
@@ -164,10 +154,10 @@ function diff(key) {
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="item in hot.data.list.slice(0, 6)" :key="item.path">
+                <tr v-for="(item, i) in hot.data.list.slice(0, 6)" :key="item.path">
                   <td>
                     <router-link :to="detailRoute(item.path)" class="truncate" :title="item.path">
-                      <component class="file" :is="item.path === '/' ? House : FileText" />
+                      <span class="rank">{{ i + 1 }}</span>
                       {{ item.path }}
                     </router-link>
                   </td>
@@ -175,7 +165,9 @@ function diff(key) {
                     <div class="volume">
                       <span class="grow">
                         <i
-                          :style="{ width: (100 * item.pv) / Math.max(1, hot.data.list[0].pv) + '%' }"
+                          :style="{
+                            width: (100 * item.pv) / Math.max(1, hot.data.list[0].pv) + '%',
+                          }"
                         />
                       </span>
                       <strong>{{ num(item.pv) }}</strong>
@@ -218,14 +210,30 @@ function diff(key) {
 <style scoped>
 .live {
   gap: 7px;
+  font-weight: 520;
 }
 .live .dot {
   box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 12%, transparent);
-  margin-left: 3px;
+  margin-left: 4px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .live.green .dot {
+    animation: signal 3.2s ease-out infinite;
+  }
+  @keyframes signal {
+    0%,
+    55%,
+    100% {
+      box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 12%, transparent);
+    }
+    32% {
+      box-shadow: 0 0 0 7px transparent;
+    }
+  }
 }
 .chart-mode button {
-  padding: 4px 8px;
   height: 26px;
+  padding: 4px 8px;
   display: grid;
   place-items: center;
 }
@@ -233,19 +241,26 @@ function diff(key) {
   width: 16px;
   height: 16px;
 }
+.bar .link {
+  font-size: 12px;
+  color: var(--muted);
+}
+.bar .link:hover {
+  color: var(--accent);
+}
 .traffic {
   display: flex;
   flex-direction: column;
 }
 .traffic :deep(.echarts) {
-  min-height: 270px;
+  min-height: 210px;
   flex: 1;
 }
-.traffic .bar {
-  margin-bottom: 9px;
-}
 .geography .bar {
-  margin-bottom: 6px;
+  margin-bottom: 10px;
+}
+.traffic .bar {
+  margin-bottom: 14px;
 }
 .geography .state,
 .traffic .state {
@@ -253,7 +268,7 @@ function diff(key) {
 }
 .response {
   font-size: 13px;
-  padding: 13px 0;
+  min-height: 55px;
   border-bottom: 1px solid var(--grid);
   gap: 14px;
 }
@@ -263,14 +278,12 @@ function diff(key) {
 .response:hover {
   color: var(--accent);
 }
-.response small {
-  font-variant-numeric: tabular-nums;
-}
 .response .pill {
-  font-weight: 570;
+  font-weight: 610;
+  padding: 3px 9px;
 }
 .lower .bar {
-  margin-bottom: 10px;
+  margin-bottom: 17px;
 }
 .popular table {
   table-layout: fixed;
@@ -278,81 +291,85 @@ function diff(key) {
 .popular td,
 .popular th {
   text-align: right;
-  padding: 12px 8px;
+  padding: 10px;
+}
+.popular td {
+  height: 49px;
 }
 .popular td:first-child,
 .popular th:first-child {
-  width: 46%;
+  width: 43%;
   text-align: left;
-  padding-left: 0;
-}
-.popular td:last-child,
-.popular th:last-child {
-  padding-right: 0;
 }
 .popular .truncate {
   max-width: 100%;
 }
-.popular .file {
-  width: 15px;
-  height: 15px;
+.rank {
+  display: inline-block;
   color: var(--muted);
+  width: 22px;
+  text-align: center;
+  line-height: 22px;
+  border-radius: 7px;
   margin-right: 9px;
-  vertical-align: -3px;
+  font-size: 12px;
+  background: var(--wash);
+}
+tr:nth-child(-n + 3) .rank {
+  background: var(--tint);
+  color: var(--accent);
 }
 .volume {
   display: flex;
   align-items: center;
   justify-content: end;
-  position: relative;
-  padding: 2px 0;
-  gap: 12px;
+  gap: 10px;
 }
 .volume i {
   display: block;
-  height: 4px;
-  background: color-mix(in srgb, var(--brand) 80%, transparent);
-  border-radius: 3px;
+  height: 5px;
+  background: color-mix(in srgb, var(--brand) 78%, transparent);
+  border-radius: 4px;
 }
 .volume strong {
-  min-width: 48px;
+  min-width: 45px;
 }
-.response {
-  min-height: 54px;
-}
-.lower .card:last-child .bar {
-  margin-bottom: 22px;
-}
-@media (max-width: 1100px) {
+@media (max-width: 1280px) {
   .volume .grow {
     display: none;
   }
-  .lower .card:last-child .bar {
-    margin-bottom: 14px;
+  .popular td:first-child,
+  .popular th:first-child {
+    width: 39%;
   }
 }
-@media (min-width: 921px) and (max-height: 850px) {
+@media (min-width: 881px) and (max-height: 850px) {
   .traffic :deep(.echarts) {
-    min-height: 240px;
-    max-height: 265px;
+    min-height: 204px;
+    max-height: 257px;
   }
   .geography :deep(.map) {
     width: min(100%, 290px);
   }
 }
-@media (max-width: 1100px) {
-  .popular td:first-child,
-  .popular th:first-child {
-    width: 38%;
-  }
-  .popular .file {
+@media (max-width: 1020px) {
+  .window {
     display: none;
   }
+  .popular td,
+  .popular th {
+    padding-inline: 6px;
+  }
 }
-@media (max-width: 760px) {
+@media (max-width: 880px) {
+  .window {
+    display: inline;
+  }
+}
+@media (max-width: 600px) {
   .traffic :deep(.echarts) {
-    max-height: 245px;
-    min-height: 210px;
+    max-height: 200px;
+    min-height: 186px;
   }
   .traffic .row {
     gap: 5px;
@@ -363,7 +380,7 @@ function diff(key) {
   .popular td,
   .popular th {
     font-size: 12px;
-    padding: 10px 4px;
+    padding: 10px 6px;
   }
   .popular th:first-child,
   .popular td:first-child {
@@ -372,16 +389,23 @@ function diff(key) {
   .popular :is(td, th):last-child {
     display: none;
   }
-  .popular :is(td, th):nth-child(3) {
-    padding-right: 0;
+  .popular th:nth-child(3) {
+    border-radius: 0 8px 8px 0;
+  }
+  .response {
+    min-height: 48px;
   }
 }
 @media (max-width: 365px) {
   .window {
     display: none;
   }
-  .live {
-    white-space: nowrap;
+  .traffic .bar {
+    align-items: start;
+  }
+  .traffic .row {
+    width: 100%;
+    justify-content: space-between;
   }
 }
 </style>

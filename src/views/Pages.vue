@@ -114,11 +114,11 @@ function download() {
     <State :source="summary">
       <div class="metrics">
         <Metric label="浏览量" :icon="Eye" :value="summary.data?.totalPV" />
-        <Metric label="访客数" :icon="UsersRound" tone="var(--blue)" :value="summary.data?.totalUV" />
+        <Metric label="访客数" :icon="UsersRound" tone="var(--teal)" :value="summary.data?.totalUV" />
         <Metric
           label="平均耗时"
           :icon="Timer"
-          tone="var(--green)"
+          tone="var(--purple)"
           :value="num(summary.data?.avgLatency) + ' ms'"
         />
         <Metric

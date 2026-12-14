@@ -86,11 +86,58 @@ test('首页仅同步一次，实时事件更新在线数据，主题可切换',
   await expect(page.getByTitle('柱状图')).toHaveAttribute('aria-pressed', 'true')
   await page.getByTitle('折线图').click()
   await expect(page.getByTitle('折线图')).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.locator('.shell')).toHaveClass(/dark/)
-  await page.getByTitle('浅色模式').click()
   await expect(page.locator('.shell')).not.toHaveClass(/dark/)
   await page.getByTitle('深色模式').click()
   await expect(page.locator('.shell')).toHaveClass(/dark/)
+  await page.reload()
+  await expect(page.locator('.shell')).toHaveClass(/dark/)
+  await page.getByTitle('浅色模式').click()
+  await expect(page.locator('.shell')).not.toHaveClass(/dark/)
+  expect(errors).toEqual([])
+})
+test('桌面侧栏可以收起并记忆选择，切换图例不会重新请求数据', async ({ page }) => {
+  const { requests, errors } = await fixture(page)
+  const legend = page.getByRole('button', { name: /日均浏览量/ })
+  await expect(legend).toContainText('23')
+  await expect(page.getByRole('button', { name: /日均访客数/ })).toContainText('9')
+  await legend.click()
+  await expect(legend).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByRole('img', { name: '访客数 UV折线图' })).toBeVisible()
+  await legend.click()
+  await expect(legend).toHaveAttribute('aria-pressed', 'true')
+  expect(requests.filter((r) => r.key === 'dashboard/trend')).toHaveLength(1)
+  await page.getByTitle('收起侧栏').click()
+  await page.reload()
+  await expect(page.getByTitle('展开侧栏')).toBeVisible()
+  await page.getByRole('link', { name: '性能监控' }).click()
+  await expect(page.locator('h1')).toHaveText('性能监控')
+  await page.getByTitle('展开侧栏').click()
+  await expect(page.locator('nav').getByText('站点概览')).toBeVisible()
+  expect(errors).toEqual([])
+})
+test('移动菜单支持键盘关闭，地图快捷区间与自定义查询相互切换', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 })
+  const { requests, errors } = await fixture(page)
+  const menu = page.getByLabel('打开菜单')
+  await menu.click()
+  await expect(page.getByLabel('关闭菜单')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeFocused()
+  await menu.click()
+  await page.getByRole('link', { name: '全球分布' }).click()
+  const month = page.getByRole('button', { name: '30 天' })
+  await month.click()
+  await expect(month).toHaveAttribute('aria-pressed', 'true')
+  const duration = () => {
+    const range = requests.findLast((r) => r.key === 'visitormap/map')?.params
+    return Number(range?.endTime) - Number(range?.startTime) + 1
+  }
+  await expect.poll(duration).toBe(30 * 86400000)
+  await page.getByLabel('开始日期').fill('2025-06-07')
+  await page.getByLabel('结束日期').fill('2025-06-08')
+  await page.getByRole('button', { name: '查询' }).click()
+  await expect.poll(duration).toBe(2 * 86400000)
+  await expect(month).toHaveAttribute('aria-pressed', 'false')
   expect(errors).toEqual([])
 })
 test('延迟到达的概览只补全日志总数，不覆盖期间收到的实时数据', async ({ page }) => {
@@ -168,7 +215,8 @@ test('按接口区分分页参数，路径搜索、展开、详情返回与日�
   await expect
     .poll(() =>
       requests.some(
-        (r) => r.key === 'accesslog/logs' && r.params.status === '404' && r.params.page_size === '10',
+        (r) =>
+          r.key === 'accesslog/logs' && r.params.status === '404' && r.params.page_size === '10',
       ),
     )
     .toBe(true)

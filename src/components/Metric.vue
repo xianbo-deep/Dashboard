@@ -1,82 +1,191 @@
 <script setup>
-import { computed } from 'vue'
-import { TrendingDown, TrendingUp } from '@lucide/vue'
+import { ArrowDownRight, ArrowUpRight, Minus } from '@lucide/vue'
 import { num, pct } from '@/utils'
-const props = defineProps({
+import views from '@/assets/views.webp'
+import visitors from '@/assets/visitors.webp'
+import signal from '@/assets/signal.webp'
+import archive from '@/assets/archive.webp'
+const artwork = { views, visitors, signal, archive }
+defineProps({
   label: String,
   value: [Number, String],
   tone: String,
   icon: [Function, Object],
-  series: Array,
+  art: String,
   diff: Number,
   note: String,
 })
-const points = computed(() => {
-  const vals = props.series || []
-  const min = Math.min(...vals),
-    span = Math.max(...vals) - min
-  if (vals.length < 2 || !vals.every(Number.isFinite)) return ''
-  return vals
-    .map((v, i) => [(i * 98) / (vals.length - 1) + 1, span ? 34 - ((v - min) * 29) / span : 19])
-    .map(([x, y], i, list) => {
-      if (!i) return 'M' + x + ' ' + y
-      const [px, py] = list[i - 1],
-        dx = (x - px) * 0.4
-      return 'C' + (px + dx) + ' ' + py + ' ' + (x - dx) + ' ' + y + ' ' + x + ' ' + y
-    })
-    .join(' ')
-})
 </script>
+
 <template>
   <div
     class="card metric"
-    :class="{ 'long-number': String(value).length > 6 }"
-    :style="{ '--tone': tone }"
+    :class="{ illustrated: art }"
+    :style="{ '--tone': tone, '--digits': String(value).length }"
   >
     <div class="metric-title">
-      <component :is="icon" />
+      <component v-if="icon && !art" :is="icon" />
       {{ label }}
     </div>
-    <strong :title="String(value ?? '')" class="truncate">
+    <strong
+      :title="String(value ?? '')"
+      class="truncate"
+      :class="{ long: String(value).length > 6 }"
+    >
       {{ typeof value === 'string' ? value : num(value) }}
     </strong>
     <div class="note" v-if="note || diff != null || $slots.default">
-      <template v-if="diff != null">
-        <b :class="diff < 0 ? 'red' : 'green'">
-          <component :is="diff < 0 ? TrendingDown : TrendingUp" />
+      <template v-if="Number.isFinite(diff)">
+        <b class="pill" :class="diff < 0 ? 'red' : diff > 0 ? 'green' : 'muted'">
+          <component :is="diff < 0 ? ArrowDownRight : diff > 0 ? ArrowUpRight : Minus" />
           <span>{{ pct(diff) }}</span>
         </b>
         较昨日
       </template>
       <slot v-else>{{ note }}</slot>
     </div>
-    <svg v-if="points" class="spark" viewBox="0 0 100 45" aria-hidden="true">
-      <defs>
-        <linearGradient :id="'fade' + label" x1="0" y1="0" x2="0" y2="1">
-          <stop stop-color="currentColor" stop-opacity=".23" />
-          <stop offset="1" stop-color="currentColor" stop-opacity="0" />
-        </linearGradient>
-      </defs>
-      <path :d="points + 'V45H1Z'" :fill="'url(#fade' + label + ')'" />
-      <path :d="points" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
-    </svg>
+    <img v-if="art" :src="artwork[art]" alt="" />
   </div>
 </template>
+
 <style scoped>
-.spark {
+.metric {
+  position: relative;
+  overflow: hidden;
+  container-type: inline-size;
+  padding-block: clamp(18px, 1.4vw, 26px);
+}
+.metric-title {
+  font-size: 14px;
+  color: var(--sub);
+  font-weight: 500;
+}
+.metric-title svg {
+  color: var(--tone, var(--accent));
+  width: 18px;
+  height: 18px;
+}
+strong {
+  display: block;
+  font-size: clamp(27px, 2.3vw, 41px);
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.045em;
+  margin-top: 10px;
+}
+.illustrated strong {
+  --size: min(16cqi, clamp(30px, 2.45vw, 45px));
+  font-size: var(--size);
+  line-height: calc(var(--size) * 1.15);
+}
+.illustrated .long {
+  font-size: min(91cqi / var(--digits), var(--size));
+}
+.note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 12px;
+  min-height: 22px;
+}
+.pill {
+  padding: 2px 6px 2px 4px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.pill svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.3;
+}
+img {
   position: absolute;
-  right: 9%;
-  bottom: 3px;
-  width: 29%;
-  max-width: 106px;
-  color: var(--tone, var(--brand));
+  right: 4%;
+  top: 48%;
+  transform: translateY(-50%);
+  width: min(40cqi, 112px);
+  filter: drop-shadow(0 10px 7px color-mix(in srgb, var(--tone, var(--brand)) 16%, transparent));
+  pointer-events: none;
 }
-.long-number .spark {
-  display: none;
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  img {
+    transition: transform 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.4);
+  }
+  .illustrated:hover img {
+    transform: translateY(-53%) rotate(-4deg);
+  }
 }
-@media (max-width: 1080px) {
-  .spark {
-    display: none;
+@container (max-width: 191px) {
+  .note {
+    font-size: 11px;
+    gap: 6px;
+  }
+  .pill {
+    font-size: 11px;
+  }
+  .metric-title {
+    font-size: 13px;
+  }
+  img {
+    right: 3%;
+  }
+}
+@container (max-width: 160px) {
+  .illustrated img {
+    width: 36cqi;
+    top: 26%;
+  }
+  .illustrated strong {
+    --size: 23px;
+    margin-top: 11px;
+  }
+  .illustrated .long {
+    font-size: min(139cqi / var(--digits), 23px);
+  }
+}
+@container (max-width: 128px) {
+  .illustrated img {
+    width: 32cqi;
+    right: 5%;
+  }
+  .metric-title {
+    font-size: 12px;
+  }
+  .illustrated .long {
+    font-size: min(139cqi / var(--digits), 21px);
+  }
+}
+@media (max-width: 760px) {
+  .metric {
+    padding: 15px;
+  }
+  .metric .note {
+    margin-top: 6px;
+  }
+  strong {
+    font-size: 23px;
+  }
+}
+@media (max-width: 500px) {
+  .metric {
+    padding: 14px 12px;
+  }
+  .metric-title {
+    gap: 5px;
+    font-size: 12px;
+  }
+  .metric-title svg {
+    width: 14px;
+  }
+  .metric:not(.illustrated) {
+    padding-inline: 10px;
+  }
+  .metric:not(.illustrated) strong {
+    font-size: min(23px, 26cqi);
   }
 }
 </style>

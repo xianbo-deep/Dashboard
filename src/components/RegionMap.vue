@@ -46,7 +46,9 @@ const markers = computed(() =>
     @mouseleave="active = null"
     :class="{ current: active === i }"
   >
-    <span class="country truncate" :title="item.country">{{ regionLabel(item.country) || '未知' }}</span>
+    <span class="country truncate" :title="item.country">{{
+      regionLabel(item.country) || '未知'
+    }}</span>
     <div class="track grow"><i :style="{ width: item.share * 100 + '%' }" /></div>
     <span class="count">{{ num(item.count) }}</span>
     <span class="percent">{{ pct(item.share) }}</span>
@@ -56,13 +58,18 @@ const markers = computed(() =>
 .map {
   position: relative;
   aspect-ratio: 576/228;
-  width: min(100%, 373px);
+  width: min(100%, 368px);
   margin: 0 auto 8px;
 }
 .land {
   position: absolute;
   inset: 0;
-  background: var(--map);
+  background: linear-gradient(
+    155deg,
+    var(--map) 10%,
+    color-mix(in srgb, var(--map) 66%, var(--accent)),
+    var(--map)
+  );
   mask: url(../assets/world-dots.png) center/100% 100% no-repeat;
 }
 .marker {
@@ -71,10 +78,10 @@ const markers = computed(() =>
   transform: translate(-50%, -50%);
   border-radius: 50%;
   background: var(--brand);
-  border: 1.5px solid #ffb388;
+  border: 1.5px solid var(--card);
   box-shadow:
-    0 0 0 4px #ff71322e,
-    0 0 13px #ff713288;
+    0 0 0 4px #3578ff30,
+    0 0 0 8px #3578ff10;
   transition: opacity 0.16s;
 }
 .dim {
@@ -86,7 +93,7 @@ const markers = computed(() =>
 .scale {
   font-size: 12px;
   color: var(--muted);
-  margin: 0 0 5px;
+  margin: 12px 0 6px;
   justify-content: space-between;
 }
 .scale b {
@@ -94,22 +101,22 @@ const markers = computed(() =>
 }
 .region {
   font-size: 13px;
-  min-height: 26px;
+  min-height: 29px;
   gap: 12px;
 }
 .country {
   width: 21%;
 }
 .track {
-  height: 5px;
-  background: var(--line);
-  border-radius: 2px;
+  height: 6px;
+  background: var(--wash);
+  border-radius: 6px;
   overflow: hidden;
 }
 .track i {
   display: block;
   height: 100%;
-  background: var(--brand);
+  background: linear-gradient(90deg, var(--brand), #78abff);
   border-radius: inherit;
 }
 .count {

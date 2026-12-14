@@ -12,6 +12,7 @@ import { visitors } from '@/api/monitor'
 import { isoDay, num } from '@/utils'
 import { resource, ui } from '@/composables/resource'
 import State from '@/components/State.vue'
+import Range from '@/components/Range.vue'
 import Ranking from '@/components/Ranking.vue'
 use([MapChart, CanvasRenderer, TooltipComponent, VisualMapComponent, GeoComponent])
 const china = useRoute().name === 'china-map'
@@ -20,6 +21,16 @@ const start = ref(isoDay(new Date(Date.now() - 6 * 86400000))),
   end = ref(isoDay()),
   zoom = ref(0)
 const dates = ref([start.value, end.value])
+const recent = computed(() => {
+  const [from, to] = dates.value
+  if (to !== isoDay() || from !== start.value || to !== end.value) return 0
+  return 1 + (Date.parse(to) - Date.parse(from)) / 86400000
+})
+function setPeriod(days) {
+  end.value = isoDay()
+  start.value = isoDay(new Date(Date.now() - (days - 1) * 86400000))
+  dates.value = [start.value, end.value]
+}
 const base = resource(async (signal) => {
   if (!getMap(map)) {
     const response = await fetch(import.meta.env.BASE_URL + 'maps/' + map + '.json', { signal })
@@ -54,6 +65,7 @@ const stats = resource(
   },
   [dates],
 )
+const total = computed(() => stats.data?.reduce((sum, item) => sum + item.value, 0))
 const option = computed(() => ({
   tooltip: {
     trigger: 'item',
@@ -69,8 +81,10 @@ const option = computed(() => ({
     min: 0,
     max: Math.max(1, stats.data?.[0]?.value || 0),
     text: ['高', '低'],
-    textStyle: { color: ui.dark ? '#a2a6ad' : '#63666e' },
-    inRange: { color: ui.dark ? ['#613922', '#bc5826', '#ff813c'] : ['#ffebd8', '#ffa370', '#ec5516'] },
+    textStyle: { color: ui.dark ? '#9dafce' : '#6c7b96' },
+    inRange: {
+      color: ui.dark ? ['#253e75', '#396ddd', '#81bbff'] : ['#c5dcff', '#769fff', '#225bed'],
+    },
   },
   series: [
     {
@@ -83,11 +97,11 @@ const option = computed(() => ({
       layoutSize: china ? '97%' : '149%',
       aspectScale: 0.78,
       itemStyle: {
-        areaColor: ui.dark ? '#303236' : '#e8e9eb',
-        borderColor: ui.dark ? '#191b1d' : '#fff',
+        areaColor: ui.dark ? '#273655' : '#edf2fb',
+        borderColor: ui.dark ? '#151e32' : '#fff',
         borderWidth: 0.8,
       },
-      emphasis: { itemStyle: { areaColor: '#ffba73' }, label: { show: false } },
+      emphasis: { itemStyle: { areaColor: '#19c3ae' }, label: { show: false } },
       data: stats.data,
     },
   ],
@@ -95,56 +109,114 @@ const option = computed(() => ({
 </script>
 <template>
   <div class="stack">
-    <form class="row wrap" @submit.prevent="dates = [start, end]">
-      <input type="date" v-model="start" aria-label="开始日期" :max="end" required />
-      <span class="muted">至</span>
-      <input type="date" v-model="end" aria-label="结束日期" :min="start" :max="isoDay()" required />
-      <button class="primary">查询</button>
-      <small>北京时间</small>
-    </form>
+    <div class="row spread wrap range">
+      <div class="row">
+        <Range :model-value="recent" @update:model-value="setPeriod" :days="[7, 15, 30]" />
+        <small>北京时间</small>
+      </div>
+      <form class="row" @submit.prevent="dates = [start, end]">
+        <input type="date" v-model="start" aria-label="开始日期" :max="end" required />
+        <span class="muted">至</span>
+        <input
+          type="date"
+          v-model="end"
+          aria-label="结束日期"
+          :min="start"
+          :max="isoDay()"
+          required
+        />
+        <button class="primary">查询</button>
+      </form>
+    </div>
     <div class="split">
-      <section class="card">
+      <section class="card globe">
         <div class="bar">
-          <h2>{{ china ? '省级地区' : '全球' }}访问分布</h2>
+          <div class="row wrap">
+            <h2>{{ china ? '省级地区' : '全球' }}访问分布</h2>
+            <small v-if="stats.data?.length">共 {{ num(total) }} 次访问</small>
+          </div>
           <button class="icon" title="重置视图" @click="zoom++"><RotateCcw /></button>
         </div>
         <State :source="base">
           <State :source="stats" :empty="!stats.data?.length">
-            <v-chart :key="zoom" class="map" :class="{ world: !china }" :option="option" autoresize />
+            <v-chart
+              :key="zoom"
+              class="map"
+              :class="{ world: !china }"
+              :option="option"
+              autoresize
+            />
           </State>
         </State>
       </section>
       <section class="card">
         <div class="bar">
           <h2>地区排行</h2>
-          <small>访问次数</small>
+          <small v-if="stats.data?.length">共 {{ stats.data.length }} 个地区 · 按访问次数</small>
         </div>
         <State :source="stats" :empty="!stats.data?.length">
-          <div class="regions"><Ranking :rows="stats.data" field="value" label="label" /></div>
+          <div class="regions" tabindex="0" role="region" aria-label="地区访问次数排行">
+            <Ranking :rows="stats.data" field="value" label="label" />
+          </div>
         </State>
       </section>
     </div>
   </div>
 </template>
 <style scoped>
+.range {
+  gap: 14px;
+}
+.globe {
+  display: flex;
+  flex-direction: column;
+}
+.globe > .state {
+  flex: 1;
+}
 .map {
+  flex: 1;
   height: clamp(370px, 39vw, 690px);
   width: 100%;
 }
 .map.world {
   height: auto;
+  margin-block: auto;
   aspect-ratio: 1.55;
+  flex: none;
 }
 .regions {
-  max-height: clamp(370px, 39vw, 690px);
+  --rows: 12;
+  max-height: calc(var(--rows) * 45px - 15px);
   overflow: auto;
   padding-right: 8px;
 }
+.regions :deep(.rank) {
+  min-height: 30px;
+}
+.regions:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+@media (min-width: 881px) and (max-width: 1180px) {
+  .regions {
+    --rows: 9;
+  }
+}
 @media (max-width: 760px) {
   .map {
+    flex: none;
     height: 300px;
   }
+  form {
+    gap: 6px;
+    width: 100%;
+  }
+  .primary {
+    padding-inline: 12px;
+  }
   input {
+    flex: 1;
     font-size: 12px;
     padding: 0 4px;
   }

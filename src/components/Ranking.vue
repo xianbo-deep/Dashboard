@@ -16,7 +16,12 @@ const max = computed(() => Math.max(1, ...props.rows.map((row) => row[props.fiel
       <span class="pos">{{ String(i + 1).padStart(2, '0') }}</span>
       <div class="grow">
         <div class="row">
-          <router-link v-if="pages" :to="detailRoute(row.path)" class="grow truncate" :title="row.path">
+          <router-link
+            v-if="pages"
+            :to="detailRoute(row.path)"
+            class="grow truncate"
+            :title="row.path"
+          >
             {{ row.path }}
           </router-link>
           <span class="grow truncate" v-else>{{ row[label] || '未知' }}</span>
@@ -40,11 +45,19 @@ const max = computed(() => Math.max(1, ...props.rows.map((row) => row[props.fiel
   min-width: 0;
 }
 .pos {
+  background: var(--wash);
+  border-radius: 8px;
+  text-align: center;
+  width: 28px;
+  line-height: 28px;
   font-weight: 600;
   font-size: 12px;
   color: var(--muted);
 }
-.rank:nth-child(-n + 3) .pos,
+.rank:nth-child(-n + 3) .pos {
+  background: var(--tint);
+  color: var(--accent);
+}
 a:hover {
   color: var(--accent);
 }
@@ -56,7 +69,7 @@ a:hover {
 }
 .track div {
   height: 100%;
-  background: var(--brand);
+  background: linear-gradient(90deg, var(--brand), #82b0ff);
   border-radius: inherit;
 }
 </style>

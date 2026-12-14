@@ -1,10 +1,19 @@
 <script setup>
 import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Eye, EyeOff, ArrowRight, LoaderCircle } from '@lucide/vue'
+import {
+  Eye,
+  EyeOff,
+  ArrowRight,
+  LoaderCircle,
+  UserRound,
+  LockKeyhole,
+  ArrowUpRight,
+} from '@lucide/vue'
 import { login } from '@/api/monitor'
 import { saveSession } from '@/api/session'
 import { site } from '@/utils'
+import { ui } from '@/composables/resource'
 const router = useRouter(),
   route = useRoute()
 const username = ref(''),
@@ -32,7 +41,9 @@ async function submit() {
     await router.replace(typeof next === 'string' && /^\/(?!\/)/.test(next) ? next : '/')
   } catch (e) {
     error.value =
-      e.response?.status === 401 ? '账号或密码不正确，请重新输入。' : '登录失败，请检查网络或稍后重试。'
+      e.response?.status === 401
+        ? '账号或密码不正确，请重新输入。'
+        : '登录失败，请检查网络或稍后重试。'
   } finally {
     busy.value = false
   }
@@ -40,22 +51,61 @@ async function submit() {
 </script>
 
 <template>
-  <main class="login dark">
-    <div class="art" aria-hidden="true"></div>
-    <header class="brand">
-      <img src="/orbit.svg" alt="" />
-      Orbit
-    </header>
-    <section>
+  <main class="login" :class="{ dark: ui.dark }">
+    <section class="poster">
+      <header class="brand"><img src="/orbit.svg" alt="" />Orbit</header>
+      <div class="art" aria-hidden="true">
+        <svg viewBox="-450 -450 900 900" fill="none">
+          <g transform="rotate(-36)" stroke="currentColor">
+            <ellipse rx="553" ry="326" />
+            <ellipse rx="599" ry="354" stroke-dasharray="2 8" stroke-width="2" />
+            <ellipse rx="639" ry="382" stroke-opacity=".6" />
+            <circle cx="-450" cy="-189.5" r="6" fill="white" />
+            <circle cx="407" cy="220.7" r="5" fill="white" />
+          </g>
+          <ellipse transform="rotate(35)" rx="600" ry="244" stroke="white" stroke-width="1.5" />
+        </svg>
+        <picture>
+          <source media="(max-width: 800px)" srcset="../assets/orbit-glass-mobile.webp" />
+          <img src="../assets/orbit-glass.webp" alt="" fetchpriority="high" />
+        </picture>
+        <svg viewBox="-450 -450 900 900" fill="none">
+          <path
+            transform="rotate(35)"
+            d="M-600 0A600 244 0 0 0 600 0"
+            stroke="white"
+            stroke-width="1.5"
+          />
+          <circle transform="rotate(35)" cx="78" cy="242" r="6" fill="white" />
+        </svg>
+      </div>
+      <svg
+        class="waves"
+        viewBox="0 0 640 200"
+        preserveAspectRatio="none"
+        fill="none"
+        aria-hidden="true"
+      >
+        <path
+          v-for="n in 36"
+          :key="n"
+          stroke="currentColor"
+          stroke-width=".8"
+          :d="`M-10 ${20 + n * 3} C200 ${-60 + n * 4}, 376 ${300 - n * 5}, 670 ${50 + n * 2}`"
+        />
+      </svg>
+    </section>
+    <section class="access">
+      <a class="link" :href="site.href" target="_blank" rel="noopener">
+        <span class="truncate">{{ site.host }}</span
+        ><ArrowUpRight />
+      </a>
       <form @submit.prevent="submit">
         <h1>欢迎回来</h1>
-        <p>
-          登录
-          <b>{{ site.host }}</b>
-          的站点分析后台
-        </p>
+        <p>登录 Orbit，查看你的站点数据</p>
         <label for="user">账号</label>
         <div class="field">
+          <UserRound />
           <input
             id="user"
             v-model="username"
@@ -66,6 +116,7 @@ async function submit() {
         </div>
         <label for="password">密码</label>
         <div class="field">
+          <LockKeyhole />
           <input
             id="password"
             v-model="password"
@@ -94,94 +145,151 @@ async function submit() {
           <ArrowRight v-if="!busy" />
         </button>
       </form>
+      <footer>© {{ new Date().getFullYear() }} Orbit Analytics</footer>
     </section>
-    <footer>© {{ new Date().getFullYear() }} Orbit Analytics</footer>
   </main>
 </template>
+
 <style scoped>
 .login {
   min-height: 100svh;
-  background: #0a0b0d;
-  color: #f6f6f7;
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(465px, 1fr);
+  padding: clamp(15px, 1.5vw, 32px);
+  background: var(--card);
+  color: var(--text);
   position: relative;
-  isolation: isolate;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding: clamp(24px, 4vw, 56px) clamp(40px, 8vw, 190px) 38px;
 }
-.art {
-  position: absolute;
-  z-index: -1;
-  inset: 0 -9% 0 31%;
+.poster {
+  isolation: isolate;
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 26px;
   background:
-    linear-gradient(90deg, #0a0b0d, transparent 27%),
-    url(../assets/horizon.webp) center/cover no-repeat;
-  pointer-events: none;
+    radial-gradient(ellipse at 12% 10%, #fff9, transparent 53%),
+    radial-gradient(ellipse at 82% 62%, #79bfff85, transparent 57%),
+    linear-gradient(150deg, #dcecff, #eaf2ff 42%, #b3d0ff 81%, #88adff);
+  overflow: hidden;
+}
+.dark .poster {
+  background:
+    radial-gradient(ellipse at 66% 70%, #2b5bd3, transparent 70%), linear-gradient(#172c5c, #0a1432);
+}
+.poster::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(#5682ef48 1px, transparent 1.3px) 50% 50% / 19px 19px;
+  mask-image: linear-gradient(160deg, transparent 6%, black 50%, transparent 100%);
 }
 .brand {
-  font-size: 29px;
+  position: absolute;
+  z-index: 2;
+  top: clamp(24px, 3vw, 54px);
+  left: clamp(24px, 3vw, 54px);
+  font-size: 30px;
 }
 .brand img {
-  width: 38px;
+  width: 41px;
 }
-section {
-  flex: 1;
+.art {
+  width: min(83%, 71vh, 930px);
+  aspect-ratio: 1;
+  position: relative;
+  color: #5088ec5e;
+}
+.art > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.art img {
+  width: 100%;
+  display: block;
+  filter: drop-shadow(-6px 28px 22px #1643c930);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .art picture {
+    animation: float 7s ease-in-out infinite alternate;
+  }
+  @keyframes float {
+    to {
+      transform: translateY(-1.8%) rotate(2deg);
+    }
+  }
+}
+.dark .art {
+  color: #93cdff4f;
+}
+.waves {
+  width: 100%;
+  height: 26%;
+  color: #ffffff70;
+  position: absolute;
+  z-index: -1;
+  bottom: -4%;
+}
+.access {
+  padding: 22px 3vw 12px;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  padding: 64px 0;
+  justify-content: space-between;
+  min-width: 0;
+}
+.link {
+  align-self: flex-end;
+  max-width: 100%;
 }
 form {
-  width: min(34vw, 376px);
+  padding: 55px 0;
+  width: min(100%, 380px);
 }
 h1 {
-  font-size: clamp(30px, 2.7vw, 43px);
-  letter-spacing: -1.4px;
-  font-weight: 600;
+  font-size: clamp(31px, 2.55vw, 42px);
   line-height: 1.3;
 }
 p {
-  color: #9a9b9f;
-  margin: 12px 0 38px;
+  margin: 12px 0 37px;
+  color: var(--muted);
   font-size: 15px;
-}
-p b {
-  font-weight: 550;
-  color: #d2d3d5;
 }
 label {
   display: block;
   margin: 22px 0 9px;
-  color: #e1e1e2;
-  font-size: 14px;
-  font-weight: 500;
+  font-weight: 560;
 }
 .field {
   display: flex;
   align-items: center;
-  height: 48px;
-  padding: 0 8px 0 15px;
-  background: #17181bec;
-  border: 1px solid #343538;
-  border-radius: 9px;
+  gap: 12px;
+  height: 50px;
+  padding: 0 9px 0 16px;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  border-radius: 12px;
+  color: var(--muted);
 }
 .field:focus-within {
-  border-color: #ff7c40;
-  box-shadow: 0 0 0 3px #ff7c4017;
+  color: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px var(--tint);
 }
 .field input {
   flex: 1;
-  border: 0;
-  background: transparent;
-  outline: none;
-  box-shadow: none;
-  padding: 0;
   height: 100%;
-  font-size: 15px;
-  color: #fff;
+  background: transparent;
+  border: none;
+  outline: none;
+  padding: 0;
+  box-shadow: none;
+  font-size: 14px;
 }
-input::placeholder {
-  color: #797a80;
+.field input::placeholder {
+  color: color-mix(in srgb, var(--muted) 80%, transparent);
 }
 .remember {
   display: flex;
@@ -189,97 +297,106 @@ input::placeholder {
   align-items: center;
   cursor: pointer;
   font-size: 13px;
-  color: #b7b9bf;
-  margin: 18px 0 28px;
+  font-weight: 450;
+  color: var(--sub);
+  margin: 19px 0 29px;
   width: fit-content;
 }
 .remember input {
-  accent-color: #ff7639;
-  width: 15px;
-  height: 15px;
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
   margin: 0;
 }
 .primary {
   width: 100%;
-  height: 48px;
+  min-height: 50px;
   font-size: 15px;
-  position: relative;
-  border-radius: 9px;
-  color: #180d06;
-  background: linear-gradient(#ff8849, #ff7135);
-  box-shadow: 0 1px 0 #ffad7e inset;
-  font-weight: 650;
+  border-radius: 12px;
+  gap: 12px;
+  box-shadow: 0 6px 16px #2060f826;
 }
 .primary:disabled {
   opacity: 1;
   cursor: default;
 }
-.primary:hover:not(:disabled) {
-  filter: brightness(1.12);
+.primary:enabled {
+  box-shadow: 0 6px 20px #2060f846;
 }
-.primary svg:last-child {
-  position: absolute;
-  right: 17px;
+.primary:enabled svg {
+  transition: transform 0.2s ease;
+}
+.primary:enabled:hover svg {
+  transform: translateX(4px);
+}
+.primary svg {
+  width: 18px;
+  height: 18px;
 }
 [role='alert'] {
   margin-bottom: 16px;
 }
 footer {
+  color: var(--muted);
   font-size: 12px;
-  color: #888b90;
 }
-@media (max-width: 900px) {
+@media (max-width: 800px) {
   .login {
-    padding-inline: 6vw;
+    display: flex;
+    flex-direction: column;
+    padding: 12px;
   }
-  .art {
-    left: 33%;
-    right: -27%;
-  }
-  form {
-    width: 39vw;
-  }
-}
-@media (max-width: 680px) {
-  .login {
-    padding: 22px 26px 24px;
-  }
-  .art {
-    inset: 0 0 auto;
-    height: clamp(215px, 36svh, 340px);
-    background:
-      linear-gradient(180deg, #0a0b0d77, transparent 25%, transparent 57%, #0a0b0d 100%),
-      url(../assets/horizon-mobile.webp) center 48% / cover;
-  }
-  section {
-    align-items: start;
-    justify-content: center;
-    padding: clamp(140px, 23svh, 226px) 0 40px;
-  }
-  form {
-    width: min(100%, 410px);
+  .poster {
+    height: clamp(145px, 30svh, 340px);
+    border-radius: 19px;
   }
   .brand {
-    font-size: 23px;
+    top: 17px;
+    left: 17px;
+    font-size: 22px;
+    gap: 6px;
   }
   .brand img {
-    width: 30px;
+    width: 31px;
   }
-  h1 {
-    font-size: 29px;
+  .waves {
+    height: 45%;
   }
-  p {
-    margin: 9px 0 24px;
-    font-size: 14px;
+  .art {
+    width: min(58vw, 28svh);
+    left: 6%;
+    top: 3%;
   }
-  footer {
-    text-align: center;
+  .access {
+    flex: 1;
+    padding: 0 15px 12px;
+    justify-content: space-evenly;
   }
-  label {
-    margin-top: 16px;
+  .link {
+    position: absolute;
+    top: 36px;
+    right: 30px;
+    max-width: 45%;
+    font-size: 12px;
   }
   .field input {
     font-size: 16px;
+  }
+  h1 {
+    font-size: 28px;
+  }
+  p {
+    font-size: 14px;
+    margin: 8px 0 25px;
+  }
+  form {
+    padding: 24px 0 32px;
+  }
+  label {
+    margin-top: 17px;
+  }
+  .remember {
+    margin: 16px 0 22px;
   }
 }
 </style>
